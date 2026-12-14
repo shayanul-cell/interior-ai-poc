@@ -67,6 +67,11 @@ docker compose up --build      # web on :3000, api on :8000
 
 DWG is proprietary. The backend converts it with the free **ODA File Converter** (https://www.opendesign.com/guestfiles/oda_file_converter) through `ezdxf.addons.odafc`. Install it on the server, otherwise DWG uploads return a clear error asking for DXF. Check ODA's licence terms before commercial use.
 
+## Deploy (demo)
+
+1. **Backend on Render:** New → Blueprint → pick this repo. `render.yaml` builds `backend/Dockerfile` on the free plan. Copy the service URL (e.g. `https://interior-ai-api.onrender.com`). The free plan sleeps when idle; the first request after that takes ~30 s.
+2. **Frontend on Vercel:** import the repo, set **Root Directory** to `frontend`, add env var `BACKEND_URL` = the Render URL, deploy.
+
 ## API
 
 `POST /api/plans` – form fields `file` (.dxf/.dwg, ≤ 30 MB) and `units` (`auto|mm|cm|m|in|ft`). Returns the scene JSON (see `frontend/lib/types.ts`). Errors: 415 wrong type, 413 too large, 422 drawing not usable (message says why).

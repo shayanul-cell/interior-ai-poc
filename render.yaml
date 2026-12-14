@@ -1,0 +1,11 @@
+# Render blueprint for the FastAPI backend (demo: free plan, sleeps when idle).
+# The Next.js frontend is deployed separately on Vercel with BACKEND_URL set to this service's URL.
+services:
+  - type: web
+    name: interior-ai-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    autoDeploy: true
