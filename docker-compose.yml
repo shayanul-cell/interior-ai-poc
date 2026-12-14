@@ -1,0 +1,13 @@
+services:
+  api:
+    build: ./backend
+    ports: ["8000:8000"]
+  web:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://api:8000
+    environment:
+      BACKEND_URL: http://api:8000
+    ports: ["3000:3000"]
+    depends_on: [api]
