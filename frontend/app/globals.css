@@ -17,17 +17,8 @@ button, select { font: inherit; color: inherit; }
 button:focus-visible, select:focus-visible, label:focus-within { outline: 2px solid var(--acc); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
-.band { background: var(--band); color: #fff; padding: 18px 24px; display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: baseline; }
-.band h1 { font-size: 26px; }
-.band p { margin: 0; color: #c8d0ea; font-size: 14px; }
 
-.layout { display: grid; grid-template-columns: 330px minmax(0, 1fr); min-height: calc(100vh - 70px); }
-.panel { background: var(--panel); border-right: 1px solid var(--line); padding: 18px; display: flex; flex-direction: column; gap: 18px; overflow: auto; max-height: calc(100vh - 70px); }
-.panel h2 { font-size: 15px; margin-bottom: 8px; }
 
-.drop { border: 2px dashed var(--line); border-radius: 12px; padding: 16px; text-align: center; display: flex; flex-direction: column; gap: 10px; }
-.drop.over { border-color: var(--acc); background: var(--chip); }
-.drop p { margin: 0; font-size: 13px; color: var(--sub); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .row.center { justify-content: center; }
 .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; }
@@ -48,24 +39,13 @@ button:focus-visible, select:focus-visible, label:focus-within { outline: 2px so
 .meta { font-size: 13px; color: var(--sub); margin: 8px 0 0; }
 .warn { font-size: 13px; color: var(--acc); margin: 6px 0 0; }
 
-.rooms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.rooms button { width: 100%; text-align: left; min-height: 44px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; }
-.rooms button:hover, .rooms button[aria-pressed="true"] { border-color: var(--acc); }
-.rooms b { font-weight: 600; }
-.rooms small { color: var(--sub); font-size: 12px; }
-.rooms em { font-style: normal; font-size: 12px; color: var(--sub); grid-column: 1 / -1; }
 .note { font-size: 12px; color: var(--sub); margin: 0; font-weight: 400; }
 
-.view { position: relative; background: light-dark(#e4e9f2, #0a1430); min-height: 420px; }
 .viewer-host { position: absolute; inset: 0; touch-action: none; }
 .status { position: absolute; left: 16px; top: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13px; max-width: calc(100% - 32px); }
-.hint { position: absolute; right: 16px; bottom: 14px; font-size: 12px; color: var(--sub); background: var(--panel); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); }
 
 @media (max-width: 860px) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
-  .view { order: -1; height: 62vh; }
-  .panel { max-height: none; border-right: 0; }
-}
+      }
 
 /* construction loader */
 .build { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
@@ -112,3 +92,83 @@ button:focus-visible, select:focus-visible, label:focus-within { outline: 2px so
 .add { display: flex; gap: 8px; flex-wrap: wrap; }
 .add select { flex: 1 1 160px; }
 .link { background: none; border: 0; padding: 0; color: var(--acc); cursor: pointer; text-align: left; font-size: 13px; text-decoration: underline; }
+
+/* editor shell */
+html, body { height: 100%; }
+body { overflow: hidden; }
+.app { height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.topbar { display: flex; align-items: center; gap: 10px 14px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; z-index: 5; }
+.brand { display: grid; line-height: 1.15; margin-right: auto; }
+.brand b { font: 700 18px "Red Hat Display", system-ui, sans-serif; }
+.brand small { color: var(--sub); font-size: 12px; max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-group { display: flex; gap: 6px; align-items: center; }
+.tb-btn { min-height: 40px; padding: 0 12px; display: inline-flex; gap: 6px; align-items: center; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); cursor: pointer; font-weight: 600; font-size: 14px; }
+.tb-btn:has(input:disabled), .tb-btn:disabled { opacity: .6; cursor: default; }
+.tb-icon, .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; border: 1px solid transparent; background: none; cursor: pointer; color: var(--ink); flex: none; }
+.tb-icon:hover:not(:disabled), .icon-btn:hover { background: var(--chip); }
+.tb-icon:disabled { opacity: .35; cursor: default; }
+.tb-icon[aria-pressed="true"], .icon-btn[aria-pressed="true"] { background: var(--acc); color: #fff; }
+.seg { display: inline-flex; background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.seg button { min-height: 36px; padding: 0 16px; border-radius: 999px; border: 0; background: none; cursor: pointer; font-weight: 700; display: inline-flex; gap: 4px; align-items: center; color: var(--sub); }
+.seg button[aria-checked="true"] { background: var(--acc); color: #fff; }
+.seg button:disabled { opacity: .5; cursor: default; }
+
+.work { display: flex; min-height: 0; }
+.rail { flex: none; width: 76px; background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; overflow: auto; }
+.rail button { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; border-radius: 12px; border: 0; background: none; cursor: pointer; color: var(--sub); font-size: 11px; font-weight: 600; }
+.rail button:hover { background: var(--chip); color: var(--ink); }
+.rail button[aria-pressed="true"] { background: color-mix(in srgb, var(--acc) 12%, transparent); color: var(--acc); }
+.drawer { flex: none; width: 320px; background: var(--panel); border-right: 1px solid var(--line); overflow: auto; padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+.drawer > header { display: flex; align-items: center; justify-content: space-between; }
+.drawer h2 { font-size: 17px; }
+.drawer h3 { font: 600 13px "Red Hat Text", system-ui, sans-serif; margin: 6px 0 0; color: var(--sub); }
+
+.rooms { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rooms li { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 12px; padding: 2px 4px 2px 2px; }
+.rooms li.on { border-color: var(--acc); }
+.rooms .pick { flex: 1; text-align: left; min-height: 44px; padding: 6px 10px; border: 0; background: none; cursor: pointer; display: grid; border-radius: 10px; }
+.rooms b { font-weight: 600; }
+.rooms small { color: var(--sub); font-size: 12px; }
+
+.catalog { display: flex; flex-direction: column; gap: 10px; }
+.search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; background: var(--chip); color: var(--sub); }
+.search input { border: 0; background: none; min-height: 40px; flex: 1; font: inherit; font-size: 16px; color: var(--ink); outline: none; }
+.tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.tab { flex: none; min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: none; cursor: pointer; font-size: 13px; font-weight: 600; }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.card { display: grid; gap: 2px; padding: 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); cursor: grab; text-align: left; }
+.card:hover { border-color: var(--acc); box-shadow: 0 4px 14px rgba(11, 31, 75, .08); }
+.card img, .card .ph { width: 100%; aspect-ratio: 1; border-radius: 8px; background: var(--chip); object-fit: contain; }
+.card b { font-size: 13px; font-weight: 600; line-height: 1.25; }
+.card small { font-size: 12px; color: var(--sub); }
+
+.view { position: relative; flex: 1; min-width: 0; background: light-dark(#e4e9f2, #0a1430); }
+.view.over::after { content: ""; position: absolute; inset: 8px; border: 3px dashed var(--acc); border-radius: 16px; pointer-events: none; }
+.dropzone { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); padding: 12px 18px; border-radius: 12px; font-weight: 600; pointer-events: none; }
+.hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px; font-size: 12px; color: var(--sub); background: var(--panel); padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+.focusbar { position: absolute; left: 14px; top: 14px; max-width: calc(100% - 340px); display: flex; gap: 12px; align-items: center; background: var(--panel); border: 2px solid var(--acc); border-radius: 999px; padding: 4px 4px 4px 16px; font-size: 14px; box-shadow: 0 6px 20px rgba(11, 31, 75, .15); }
+.focusbar .btn { border-radius: 999px; }
+.readout { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); background: #ff3b30; color: #fff; font: 700 18px "Red Hat Display", sans-serif; padding: 6px 14px; border-radius: 10px; }
+.btn { gap: 6px; }
+
+.inspector { position: absolute; right: 14px; top: 14px; width: 300px; max-height: calc(100% - 60px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 30px rgba(11, 31, 75, .16); }
+.inspector > header { display: flex; justify-content: space-between; gap: 8px; align-items: start; }
+.inspector > header div { display: grid; }
+.inspector > header b { font: 700 17px "Red Hat Display", system-ui, sans-serif; }
+.inspector > header small { color: var(--sub); font-size: 12px; }
+.inspector h3 { font: 600 13px "Red Hat Text", system-ui, sans-serif; margin: 0 0 6px; color: var(--sub); }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.num { display: grid; gap: 3px; font-size: 12px; color: var(--sub); }
+.num input, .num select { min-height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--chip); padding: 0 8px; font: inherit; font-size: 16px; color: var(--ink); width: 100%; }
+.range { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 12px; color: var(--sub); }
+.range input { grid-column: 1 / -1; accent-color: var(--acc); }
+.clash { margin: 0; font-size: 13px; color: #b3261e; background: light-dark(#fdecea, #3a1414); border-radius: 8px; padding: 6px 10px; }
+.btn.sm.pri { color: #fff; }
+
+@media (max-width: 860px) {
+  .drawer { position: absolute; left: 76px; top: 0; bottom: 0; z-index: 4; width: min(320px, calc(100vw - 90px)); box-shadow: 10px 0 30px rgba(0,0,0,.15); }
+  .work { position: relative; }
+  .inspector { left: 10px; right: 10px; top: auto; bottom: 44px; width: auto; max-height: 50%; }
+  .brand small { display: none; }
+}

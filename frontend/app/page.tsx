@@ -2,28 +2,37 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import BuildLoader from '@/components/BuildLoader';
-import DesignPanel from '@/components/DesignPanel';
-import Panel from '@/components/Panel';
+import Icon from '@/components/Icons';
+import { ItemInspector, RoomInspector } from '@/components/Inspector';
+import Sidebar, { Rail, type Tab } from '@/components/Sidebar';
 import Viewer3D, { type Viewer3DHandle } from '@/components/Viewer3D';
 import { samplePlan, uploadPlan } from '@/lib/api';
-import { CATALOG, designFromPlan, loadDesign, saveDesign } from '@/lib/catalog';
-import type { Design, PlacedItem, PlanResponse, RoomFinish, View, ViewOptions } from '@/lib/types';
-import type { ViewerEvents } from '@/lib/viewer';
+import { CATALOG, designFromPlan, loadDesign, roomAt, saveDesign } from '@/lib/catalog';
+import { clashes } from '@/lib/geom';
+import type { Design, PlacedItem, PlanResponse, RoomFinish, ViewOptions } from '@/lib/types';
+import type { Mode, Tool, ViewerEvents } from '@/lib/viewer';
 
 const HISTORY = 50;
 
 export default function Home() {
   const [plan, setPlan] = useState<PlanResponse | null>(null);
   const [design, setDesign] = useState<Design | null>(null);
-  const [history, setHistory] = useState<Design[]>([]);
-  const [editing, setEditing] = useState(false);
+  const [past, setPast] = useState<Design[]>([]);
+  const [future, setFuture] = useState<Design[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [roomId, setRoomId] = useState<number | null>(null);
+  const [roomCard, setRoomCard] = useState(false);
+  const [focus, setFocus] = useState<number | null>(null);
+  const [mode, setMode] = useState<Mode>('3d');
+  const [tool, setTool] = useState<Tool>('select');
+  const [tab, setTab] = useState<Tab | null>('add');
+  const [clash, setClash] = useState<string[]>([]);
+  const [measure, setMeasure] = useState<number | null>(null);
   const [options, setOptions] = useState<ViewOptions>({ style: 'Modern', walls: 'cut', furniture: true, labels: true });
   const [units, setUnits] = useState('auto');
-  const [view, setView] = useState<View>({ kind: 'overview' });
   const [status, setStatus] = useState('Building the sample plan');
   const [busy, setBusy] = useState(true);
+  const [over, setOver] = useState(false);
   const viewer = useRef<Viewer3DHandle>(null);
   const lastSource = useRef<File | 'sample'>('sample');
 
@@ -36,10 +45,14 @@ export default function Home() {
       const biggest = [...p.rooms].sort((a, b) => b.area - a.area)[0];
       setPlan(p);
       setDesign(loadDesign(p) ?? designFromPlan(p));
-      setHistory([]);
+      setPast([]);
+      setFuture([]);
       setSelected(null);
+      setFocus(null);
+      setRoomCard(false);
+      setMode('3d');
+      setTool('select');
       setRoomId(biggest?.id ?? null);
-      setView({ kind: 'overview' });
       setStatus('');
     } catch (e) {
       setStatus(`Could not read this plan: ${(e as Error).message}`);
@@ -56,74 +69,131 @@ export default function Home() {
   }, [plan, design]);
 
   const commit = (next: Design) => {
-    if (design && design !== next) setHistory((h) => [...h.slice(-(HISTORY - 1)), design]);
+    if (design && design !== next) {
+      setPast((h) => [...h.slice(-(HISTORY - 1)), design]);
+      setFuture([]);
+    }
     setDesign(next);
   };
-
-  const updateItems = (fn: (items: PlacedItem[]) => PlacedItem[]) => {
-    if (design) commit({ ...design, items: fn(design.items) });
+  const undo = () => {
+    if (!past.length || !design) return;
+    setFuture((f) => [design, ...f].slice(0, HISTORY));
+    setDesign(past[past.length - 1]);
+    setPast(past.slice(0, -1));
+  };
+  const redo = () => {
+    if (!future.length || !design) return;
+    setPast((h) => [...h, design].slice(-HISTORY));
+    setDesign(future[0]);
+    setFuture(future.slice(1));
   };
 
-  const rotate = () => {
-    if (selected != null) updateItems((items) => items.map((i) => (i.id === selected ? { ...i, rot: (i.rot + Math.PI / 2) % (2 * Math.PI), user: true } : i)));
+  const sel = selected != null ? design?.items.find((i) => i.id === selected) : undefined;
+  useEffect(() => {
+    if (selected != null && design && !design.items.some((i) => i.id === selected)) setSelected(null);
+  }, [design, selected]);
+  // Clash list for the inspector (recomputed after edits that come from the panel).
+  useEffect(() => {
+    setClash(sel && plan && design ? clashes(sel, design.items, plan) : []);
+  }, [sel, plan, design]);
+
+  const updateItem = (id: number, patch: Partial<PlacedItem>) => {
+    if (!design) return;
+    commit({ ...design, items: design.items.map((i) => (i.id === id ? { ...i, ...patch, user: true } : i)) });
   };
   const remove = () => {
-    if (selected == null) return;
-    updateItems((items) => items.filter((i) => i.id !== selected));
+    if (!design || selected == null) return;
+    commit({ ...design, items: design.items.filter((i) => i.id !== selected) });
     setSelected(null);
   };
   const duplicate = () => {
-    if (!design || selected == null) return;
-    const src = design.items.find((i) => i.id === selected);
-    if (!src) return;
+    if (!design || !sel) return;
     const id = Math.max(0, ...design.items.map((i) => i.id)) + 1;
-    commit({ ...design, items: [...design.items, { ...src, id, cx: src.cx + 0.4, cy: src.cy - 0.4, user: true }] });
+    commit({ ...design, items: [...design.items, { ...sel, id, cx: sel.cx + 0.4, cy: sel.cy - 0.4, user: true }] });
     setSelected(id);
   };
-  const undo = () => {
-    if (!history.length) return;
-    setDesign(history[history.length - 1]);
-    setHistory(history.slice(0, -1));
-    setSelected(null);
-  };
+  const rotate = () => sel && updateItem(sel.id, { rot: (sel.rot + Math.PI / 2) % (2 * Math.PI) });
 
   const setFinish = (rid: number, patch: Partial<RoomFinish> | null) => {
     if (!design) return;
     const rooms = { ...design.rooms };
-    if (patch) rooms[rid] = { ...rooms[rid], ...patch };
-    else delete rooms[rid];
+    if (patch) {
+      const next: RoomFinish = { ...rooms[rid], ...patch };
+      for (const k of Object.keys(next) as (keyof RoomFinish)[]) if (next[k] === undefined || next[k] === '') delete next[k];
+      if (Object.keys(next).length) rooms[rid] = next;
+      else delete rooms[rid];
+    } else delete rooms[rid];
     commit({ ...design, rooms });
   };
 
-  const addItem = (index: number, rid: number) => {
+  const addItem = (index: number, at?: { x: number; y: number; room: number | null }) => {
     if (!design || !plan) return;
-    const c = CATALOG[index], room = plan.rooms.find((r) => r.id === rid);
+    const c = CATALOG[index];
+    const rid = at?.room ?? focus ?? roomId ?? plan.rooms[0]?.id;
+    const room = plan.rooms.find((r) => r.id === rid);
     if (!c || !room) return;
     const id = Math.max(0, ...design.items.map((i) => i.id)) + 1;
-    commit({ ...design, items: [...design.items, { id, type: c.type, room: rid, cx: room.center[0], cy: room.center[1], rot: 0, w: c.w, d: c.d, user: true }] });
-    setEditing(true);
+    const [cx, cy] = at ? [Math.round(at.x * 20) / 20, Math.round(at.y * 20) / 20] : room.center;
+    commit({ ...design, items: [...design.items, { id, type: c.type, room: room.id, cx, cy, rot: 0, w: c.w, d: c.d, user: true }] });
     setSelected(id);
+    setRoomId(room.id);
     if (!options.furniture) setOptions({ ...options, furniture: true });
   };
 
+  const pickRoom = (id: number | null) => {
+    if (id == null) {
+      setRoomCard(false);
+      return;
+    }
+    setRoomId(id);
+    setRoomCard(true);
+    setSelected(null);
+  };
+  const focusRoom = (id: number | null) => {
+    setFocus(id);
+    setSelected(null);
+    if (id != null) {
+      setRoomId(id);
+      setRoomCard(true);
+    }
+  };
+  const switchMode = (m: Mode) => {
+    setMode(m);
+    if (m === 'walk') setTool('select');
+    setSelected(null);
+  };
+
   // Keyboard shortcuts (not while typing in a field). Latest handlers via ref, so the listener is added once.
-  const keys = useRef({ editing, selected, rotate, remove, undo });
-  keys.current = { editing, selected, rotate, remove, undo };
+  const keys = useRef({ selected, mode, rotate, remove, undo, redo });
+  keys.current = { selected, mode, rotate, remove, undo, redo };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, select, textarea')) return;
+      if ((e.target as HTMLElement)?.closest?.('input, select, textarea')) return;
       const k = keys.current;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
-        k.undo();
+        if (e.shiftKey) k.redo();
+        else k.undo();
         return;
       }
-      if (!k.editing || k.selected == null) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        k.redo();
+        return;
+      }
+      if (k.mode === 'walk') return;
+      if (e.key === 'Escape') {
+        setTool('select');
+        setSelected(null);
+        return;
+      }
+      if (e.key === 'm' || e.key === 'M') setTool((t) => (t === 'measure' ? 'select' : 'measure'));
+      if (k.selected == null) return;
       if (e.key === 'r' || e.key === 'R') k.rotate();
       else if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         k.remove();
-      } else if (e.key === 'Escape') setSelected(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -132,56 +202,113 @@ export default function Home() {
   const events: ViewerEvents = {
     onSelect: (id) => {
       setSelected(id);
+      if (id != null) setRoomCard(false);
       const it = id != null ? design?.items.find((i) => i.id === id) : undefined;
       if (it) setRoomId(it.room);
     },
-    onRoomPick: (id) => setRoomId(id),
+    onRoomPick: pickRoom,
     onDesign: (d) => commit(d),
+    onMode: (m) => setMode(m),
+    onClash: setClash,
+    onMeasure: setMeasure,
   };
 
-  const goto = (v: View) => {
-    setView(v);
-    viewer.current?.setView(v);
-  };
+  const nameOf = (id: number) => design?.rooms[id]?.name || plan?.rooms.find((r) => r.id === id)?.name || 'Room';
+  const room = plan?.rooms.find((r) => r.id === roomId);
+  const hint =
+    mode === 'walk' ? 'W A S D or arrows to walk · drag to look around · Shift to go faster · Esc to leave'
+    : tool === 'measure' ? 'Click two points to measure · click again to start over · M or Esc to stop'
+    : mode === '2d' ? 'Click a piece to edit, drag to move · drag empty space to pan · scroll to zoom'
+    : 'Click a piece to edit, drag to move · drag empty space to orbit · right-drag to pan · scroll to zoom';
 
   return (
-    <>
-      <header className="band">
-        <h1>CAD floor plan to 3D interior</h1>
-        <p>Upload a floor plan, then plan the interior: move furniture, add pieces, choose floors, paint and fabrics.</p>
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <b>Interior planner</b>
+          <small>{plan ? plan.file : 'CAD floor plan to 3D'}</small>
+        </div>
+        <div className="tb-group">
+          <label className="tb-btn" title="Open a DXF floor plan">
+            <Icon name="open" size={20} /><span>Open DXF</span>
+            <input type="file" accept=".dxf" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) run(f, units); e.target.value = ''; }} />
+          </label>
+          <button className="tb-btn" onClick={() => run('sample', units)} disabled={busy}><span>Sample</span></button>
+        </div>
+        <div className="seg" role="radiogroup" aria-label="View mode">
+          {([['2d', '2D'], ['3d', '3D'], ['walk', 'Walk']] as [Mode, string][]).map(([m, l]) => (
+            <button key={m} role="radio" aria-checked={mode === m} onClick={() => switchMode(m)} disabled={!plan}>
+              {m === 'walk' && <Icon name="walk" size={18} />}{l}
+            </button>
+          ))}
+        </div>
+        <div className="tb-group">
+          <button className="tb-icon" onClick={undo} disabled={!past.length} title="Undo (Ctrl/⌘ Z)" aria-label="Undo"><Icon name="undo" /></button>
+          <button className="tb-icon" onClick={redo} disabled={!future.length} title="Redo (Ctrl/⌘ Shift Z)" aria-label="Redo"><Icon name="redo" /></button>
+          <button className="tb-icon" aria-pressed={tool === 'measure'} onClick={() => setTool(tool === 'measure' ? 'select' : 'measure')} disabled={mode === 'walk' || !plan} title="Measure (M)" aria-label="Measure"><Icon name="measure" /></button>
+          <button className="tb-icon" onClick={() => viewer.current?.resetCamera()} disabled={!plan} title="Fit to screen" aria-label="Fit to screen"><Icon name="fit" /></button>
+        </div>
       </header>
-      <main className="layout">
-        <Panel
-          plan={plan} options={options} units={units} view={view} busy={busy}
-          onFile={(f) => run(f, units)}
-          onSample={() => run('sample', units)}
+
+      <div className="work">
+        <Rail tab={tab} onTab={setTab} />
+        <Sidebar
+          tab={tab} onTab={setTab} plan={plan} design={design} roomId={roomId} focus={focus} options={options} units={units}
+          onRoom={(id) => pickRoom(id)}
+          onFocus={focusRoom}
+          onFinish={setFinish}
+          onAdd={(i) => addItem(i)}
           onOptions={setOptions}
           onUnits={(u) => { setUnits(u); run(lastSource.current, u); }}
-          onView={goto}
+          onReset={() => { if (plan) { commit(designFromPlan(plan)); setSelected(null); } }}
+        />
+        <section
+          className={`view${over ? ' over' : ''}`}
+          onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => { const f = e.dataTransfer.files[0]; if (f) { e.preventDefault(); setOver(false); run(f, units); } }}
         >
-          {plan && design && (
-            <DesignPanel
-              plan={plan} design={design} editing={editing} selected={selected} roomId={roomId} canUndo={history.length > 0}
-              onEditing={(on) => { setEditing(on); if (!on) setSelected(null); }}
-              onRoom={setRoomId}
-              onFinish={setFinish}
-              onAdd={addItem}
-              onRotate={rotate}
-              onDuplicate={duplicate}
-              onRemove={remove}
-              onDeselect={() => setSelected(null)}
-              onUndo={undo}
-              onReset={() => { commit(designFromPlan(plan)); setSelected(null); }}
-            />
+          <Viewer3D
+            ref={viewer} plan={plan} design={design} options={options} mode={mode} tool={tool} focus={focus} roomId={roomCard ? roomId : null} selected={selected}
+            events={events}
+            onDropItem={(i, x, y) => {
+              const at = viewer.current?.planPoint(x, y);
+              if (!at || !plan) return;
+              addItem(i, { ...at, room: at.room ?? (focus ?? roomAt(plan, at.x, at.y)) });
+            }}
+          />
+
+          {focus != null && plan && (
+            <div className="focusbar" role="status">
+              <span>Designing <b>{nameOf(focus)}</b> on its own</span>
+              <button className="btn sm" onClick={() => focusRoom(null)}><Icon name="back" size={16} />Whole home</button>
+            </div>
           )}
-        </Panel>
-        <section className="view">
-          <Viewer3D ref={viewer} plan={plan} design={design} options={options} editing={editing} selected={selected} events={events} />
+          {measure != null && tool === 'measure' && <div className="readout" role="status">{measure.toFixed(2)} m</div>}
+
+          {plan && design && mode !== 'walk' && (sel ? (
+            <ItemInspector
+              item={sel} plan={plan} clash={clash}
+              onChange={(patch) => updateItem(sel.id, patch)}
+              onDuplicate={duplicate} onRemove={remove} onClose={() => setSelected(null)}
+            />
+          ) : roomCard && room ? (
+            <RoomInspector
+              room={room} finish={design.rooms[room.id] ?? {}} focused={focus === room.id}
+              items={design.items.filter((i) => i.room === room.id).length}
+              onRename={(n) => setFinish(room.id, { name: n && n !== room.name ? n : undefined })}
+              onFocus={(on) => focusRoom(on ? room.id : null)}
+              onFinishes={() => setTab('finish')}
+              onClose={() => setRoomCard(false)}
+            />
+          ) : null)}
+
           {busy && <BuildLoader title={status} />}
           {!busy && status && <div className="status" role="status">{status}</div>}
-          <div className="hint">{editing ? 'Editing: click a piece and drag to move · drag empty space to orbit' : 'Drag to orbit · scroll to zoom · right-drag to pan'}</div>
+          {over && <div className="dropzone">Drop the DXF file to open it</div>}
+          <div className="hint">{hint}</div>
         </section>
-      </main>
-    </>
+      </div>
+    </div>
   );
 }

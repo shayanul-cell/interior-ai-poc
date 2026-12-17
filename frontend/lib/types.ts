@@ -76,6 +76,7 @@ export interface ViewOptions {
 export interface PlacedItem extends Item {
   id: number;
   user?: boolean;
+  color?: string; // main colour override (fabric, cabinet or wood)
 }
 
 export type FloorKind = 'wood' | 'marble' | 'tile';
@@ -88,6 +89,7 @@ export interface FloorChoice {
 
 /** Per-room finishes chosen by the user; anything unset follows the global style. */
 export interface RoomFinish {
+  name?: string;
   floor?: FloorChoice;
   wall?: string;
   fabric?: string;
