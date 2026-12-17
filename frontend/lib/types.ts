@@ -71,3 +71,29 @@ export interface ViewOptions {
   furniture: boolean;
   labels: boolean;
 }
+
+/** An editable furniture piece: the backend's auto layout plus anything the user adds. */
+export interface PlacedItem extends Item {
+  id: number;
+  user?: boolean;
+}
+
+export type FloorKind = 'wood' | 'marble' | 'tile';
+
+export interface FloorChoice {
+  name: string;
+  kind: FloorKind;
+  color: string;
+}
+
+/** Per-room finishes chosen by the user; anything unset follows the global style. */
+export interface RoomFinish {
+  floor?: FloorChoice;
+  wall?: string;
+  fabric?: string;
+}
+
+export interface Design {
+  items: PlacedItem[];
+  rooms: Record<number, RoomFinish>;
+}

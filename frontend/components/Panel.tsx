@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { STYLE_NAMES } from '@/lib/styles';
 import type { PlanResponse, StyleName, View, ViewOptions } from '@/lib/types';
 
@@ -15,9 +15,10 @@ interface Props {
   onOptions: (o: ViewOptions) => void;
   onUnits: (u: string) => void;
   onView: (v: View) => void;
+  children?: ReactNode;
 }
 
-export default function Panel({ plan, options, units, view, busy, onFile, onSample, onOptions, onUnits, onView }: Props) {
+export default function Panel({ plan, options, units, view, busy, onFile, onSample, onOptions, onUnits, onView, children }: Props) {
   const [over, setOver] = useState(false);
   const set = (patch: Partial<ViewOptions>) => onOptions({ ...options, ...patch });
   const rooms = plan ? [...plan.rooms].sort((a, b) => a.name.localeCompare(b.name)) : [];
@@ -48,6 +49,8 @@ export default function Panel({ plan, options, units, view, busy, onFile, onSamp
           ))}
         </div>
       </section>
+
+      {children}
 
       <section>
         <h2>View</h2>
@@ -111,8 +114,8 @@ export default function Panel({ plan, options, units, view, busy, onFile, onSamp
       </section>
 
       <p className="note">
-        PoC limits: walls must be drawn as double lines and doors as arcs; furniture is placed by rules, not yet by AI;
-        sizes are measured on a 0.1 m grid. Photoreal AI rendering is the next step.
+        PoC limits: the first layout is placed by rules (no AI yet); sizes are measured on a 0.1 m grid.
+        Your design is saved in this browser only.
       </p>
     </aside>
   );
