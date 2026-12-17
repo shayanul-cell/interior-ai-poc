@@ -35,10 +35,7 @@ const Viewer3D = forwardRef<Viewer3DHandle, Props>(function Viewer3D(props, ref)
     import('@/lib/viewer').then(({ Viewer }) => {
       if (!alive || !host.current) return;
       const v = new Viewer(host.current);
-      const dark = window.matchMedia('(prefers-color-scheme: dark)');
-      const bg = () => v.setBackground(dark.matches ? '#0a1430' : '#e4e9f2');
-      bg();
-      dark.addEventListener('change', bg);
+      v.setBackground('#e4e9f2'); // light theme only
       const ev = () => latest.current.events;
       v.events = {
         onSelect: (id) => ev().onSelect?.(id),

@@ -326,7 +326,7 @@ export default function AnalysisPanel({ plan, design, review, onReview, onRename
                 <tbody>
                   {a.inventory.layers.map((l) => (
                     <tr key={l.name} className={pick === `layer:${l.name}` ? 'on' : ''} onClick={() => setPick(`layer:${l.name}`)}>
-                      <td className="mono"><i className="sw" style={{ background: CAT_COLOR[l.category] ?? CAT_COLOR.other }} />{l.name}</td><td>{l.category}</td>
+                      <td className="mono"><i className="lsw" style={{ background: CAT_COLOR[l.category] ?? CAT_COLOR.other }} />{l.name}</td><td>{l.category}</td>
                       <td>{Object.entries(l.entities).map(([k, v]) => `${v} ${k}`).join(', ')}</td><td className="num">{l.total}</td>
                     </tr>
                   ))}

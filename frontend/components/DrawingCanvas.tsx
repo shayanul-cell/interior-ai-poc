@@ -75,7 +75,7 @@ export default function DrawingCanvas({ plan, analysis, focus, dots, hidden }: P
     c.height = H * dpr;
     const g = c.getContext('2d')!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    const dark = false; // light theme only
     g.fillStyle = dark ? '#0a1430' : '#fbfcfe';
     g.fillRect(0, 0, W, H);
     const X = (x: number) => W / 2 + (x - view.cx) * view.s;
