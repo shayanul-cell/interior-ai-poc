@@ -9,7 +9,8 @@ import Icon from '@/components/Icons';
 import { ItemInspector, RoomInspector } from '@/components/Inspector';
 import Sidebar, { Rail, type Tab } from '@/components/Sidebar';
 import Viewer3D, { type Viewer3DHandle } from '@/components/Viewer3D';
-import { samplePlan, sendChat, uploadPlan } from '@/lib/api';
+import { sendChat, uploadPlan } from '@/lib/api';
+import Upload from '@/components/Upload';
 import { CATALOG, designFromPlan, FLOORS, loadDesign, PAINTS, roomAt, saveDesign } from '@/lib/catalog';
 import { emptyReview, loadReview, reviewedPlan, saveReview } from '@/lib/review';
 import { clashes } from '@/lib/geom';
@@ -38,8 +39,8 @@ export default function Home() {
   const [measure, setMeasure] = useState<number | null>(null);
   const [options, setOptions] = useState<ViewOptions>({ style: 'Modern', walls: 'cut', furniture: true, labels: true });
   const [units, setUnits] = useState('auto');
-  const [status, setStatus] = useState('Building the sample plan');
-  const [busy, setBusy] = useState(true);
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const [review, setReview] = useState<Review>(emptyReview());
   const [step, setStep] = useState<Step>('mood');
@@ -47,14 +48,19 @@ export default function Home() {
   const [chat, setChat] = useState<ChatMsg[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
   const viewer = useRef<Viewer3DHandle>(null);
-  const lastSource = useRef<File | 'sample'>('sample');
+  const lastSource = useRef<File | null>(null);
 
-  const run = useCallback(async (src: File | 'sample', u: string) => {
+  const run = useCallback(async (src: File | null, u: string) => {
+    if (!src) return;
+    if (!/\.dxf$/i.test(src.name)) {
+      setStatus(`${src.name} is not a DXF file. Save the drawing as DXF (File → Save As → DXF in AutoCAD) and try again.`);
+      return;
+    }
     lastSource.current = src;
     setBusy(true);
-    setStatus(src === 'sample' ? 'Building the sample plan' : `Building ${src.name}`);
+    setStatus(`Reading ${src.name}`);
     try {
-      const p = src === 'sample' ? await samplePlan(u) : await uploadPlan(src, u);
+      const p = await uploadPlan(src, u);
       const biggest = [...p.rooms].sort((a, b) => b.area - a.area)[0];
       setPlan(p);
       setDesign(loadDesign(p) ?? designFromPlan(p));
@@ -69,7 +75,7 @@ export default function Home() {
       setReview(loadReview(p));
       setChat([]);
       // A new upload opens on its analysis; then moodboard, 3D, furniture.
-      setStep(src !== 'sample' && p.analysis ? 'plan' : 'mood');
+      setStep(p.analysis ? 'plan' : 'mood');
       setTab(null);
       setStatus('');
     } catch (e) {
@@ -79,7 +85,6 @@ export default function Home() {
     }
   }, []);
 
-  useEffect(() => { run('sample', 'auto'); }, [run]);
 
   // Keep the design in this browser so a refresh doesn't lose it.
   useEffect(() => {
@@ -305,14 +310,13 @@ export default function Home() {
         </div>
         <div className="tb-group">
           <label className="tb-btn" title="Open a DXF floor plan">
-            <Icon name="open" size={20} /><span>Open DXF</span>
+            <Icon name="open" size={20} /><span>{plan ? 'New plan' : 'Open DXF'}</span>
             <input type="file" accept=".dxf" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) run(f, units); e.target.value = ''; }} />
           </label>
-          <button className="tb-btn" onClick={() => run('sample', units)} disabled={busy}><span>Sample</span></button>
         </div>
         <nav className="steps" aria-label="Steps">
           {STEPS.map((st, i) => (
-            <button key={st.id} aria-current={step === st.id ? 'step' : undefined} onClick={() => goStep(st.id)} disabled={!plan || (st.id === 'plan' && !plan.analysis)}>
+            <button key={st.id} aria-current={plan && step === st.id ? 'step' : undefined} onClick={() => goStep(st.id)} disabled={!plan || (st.id === 'plan' && !plan.analysis)}>
               <span className="n">{i + 1}</span>{st.label}{st.id === 'plan' && review.approved && <i className="dot-ok" aria-label="approved" />}
             </button>
           ))}
@@ -333,8 +337,8 @@ export default function Home() {
       </header>
 
       <div className="work">
-        <Rail tab={tab} onTab={setTab} hide={step === 'furnish' ? [] : ['add']} />
-        <Sidebar
+        {plan && <Rail tab={tab} onTab={setTab} hide={step === 'furnish' ? [] : ['add']} />}
+        {plan && <Sidebar
           tab={tab} onTab={setTab} plan={plan} design={design} roomId={roomId} focus={focus} options={viewOptions} units={units}
           onRoom={(id) => pickRoom(id)}
           onFocus={focusRoom}
@@ -344,7 +348,7 @@ export default function Home() {
           onUnits={(u) => { setUnits(u); run(lastSource.current, u); }}
           onReset={() => { if (plan) { commit(designFromPlan(plan)); setSelected(null); } }}
           chat={chat} chatBusy={chatBusy} onChat={askAssistant} onChatClear={() => setChat([])}
-        />
+        />}
         <section
           className={`view${over ? ' over' : ''}`}
           onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }}
@@ -400,10 +404,11 @@ export default function Home() {
           {step === '3d' && plan && !busy && (
             <button className="btn pri nextcta" onClick={() => goStep('furnish')}>Next: add furniture →</button>
           )}
+          {!plan && !busy && <Upload error={status} onFile={(f) => run(f, units)} />}
           {busy && <BuildLoader title={status} />}
-          {!busy && status && <div className="status" role="status">{status}</div>}
-          {over && <div className="dropzone">Drop the DXF file to open it</div>}
-          <div className="hint">{hint}</div>
+          {plan && !busy && status && <div className="status" role="status">{status}</div>}
+          {over && plan && <div className="dropzone">Drop the DXF file to open it</div>}
+          {plan && <div className="hint">{hint}</div>}
         </section>
       </div>
     </div>

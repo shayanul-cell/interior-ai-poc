@@ -337,3 +337,20 @@ body { overflow: hidden; }
   .b-mats, .b-look { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .steps button { padding: 6px 8px; }
 }
+
+/* ---- Start screen ---- */
+.upload { position: absolute; inset: 0; z-index: 7; background: var(--bg); display: grid; align-content: center; justify-items: center; gap: 18px; padding: 24px; overflow: auto; }
+.drop { width: min(640px, 100%); display: grid; justify-items: center; gap: 6px; text-align: center; padding: 44px 28px; border: 2.5px dashed #b9c3d8; border-radius: 22px; background: var(--panel); cursor: pointer; transition: border-color .15s, background .15s, transform .15s; }
+.drop:hover, .drop:focus-visible { border-color: var(--acc); outline: none; }
+.drop.over { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 6%, var(--panel)); transform: scale(1.01); }
+.drop h2 { margin: 8px 0 0; font-size: 21px; }
+.drop p { margin: 0; color: var(--sub); }
+.drop small { color: var(--sub); margin-top: 6px; }
+.drop-ic { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 12%, transparent); color: var(--acc); }
+.linkish { color: var(--acc); text-decoration: underline; }
+.up-err { margin: 0; max-width: 640px; color: #b3261e; background: #fdecea; border-radius: 12px; padding: 10px 14px; font-size: 14px; }
+.flow { list-style: none; margin: 0; padding: 0; width: min(900px, 100%); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.flow li { display: grid; gap: 4px; align-content: start; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+.flow .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--band); color: #fff; }
+.flow small { color: var(--sub); line-height: 1.4; }
+@media (max-width: 800px) { .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

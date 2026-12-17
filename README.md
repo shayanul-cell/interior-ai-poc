@@ -79,7 +79,7 @@ DWG is proprietary. The backend converts it with the free **ODA File Converter**
 
 `POST /api/plans` – form fields `file` (.dxf/.dwg, ≤ 30 MB) and `units` (`auto|mm|cm|m|in|ft`). Returns the scene JSON (see `frontend/lib/types.ts`). Errors: 415 wrong type, 413 too large, 422 drawing not usable (message says why).
 
-`GET /api/plans/sample?units=auto` – same output for the bundled sample (`samples/sample_2bhk_full.dxf`: the 2BHK plus column, electrical, plumbing and ceiling layers, built by `scripts/make_full_sample.py`).
+`GET /api/plans/sample?units=auto` – same output for the bundled sample (`samples/sample_2bhk_full.dxf`: the 2BHK plus column, electrical, plumbing and ceiling layers, built by `scripts/make_full_sample.py`). The web app no longer loads it: users start by dropping or choosing their own DXF. The endpoint stays for tests and demos.
 
 `POST /api/chat` – JSON `{message, rooms, design, analysis, catalog, floors, paints, style, roomId, selected}`. Returns `{reply, design|null, style, changes, highlight, engine}`. The design is only changed when every check passes.
 

@@ -19,10 +19,6 @@ export async function uploadPlan(file: File, units: string): Promise<PlanRespons
   return asPlan(await fetch('/api/plans', { method: 'POST', body: form }));
 }
 
-export async function samplePlan(units: string): Promise<PlanResponse> {
-  return asPlan(await fetch(`/api/plans/sample?units=${encodeURIComponent(units)}`));
-}
-
 export interface ChatReply {
   reply: string;
   design: import('./types').Design | null;
