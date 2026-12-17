@@ -18,6 +18,8 @@ const P: Record<string, string> = {
   back: 'M15 5l-7 7 7 7',
   walk: 'M13 4a1.5 1.5 0 1 0 0 .01M10 21l2-6 3 3v3M9 12l2-4 4 2 2 3M11 8 8 10v3',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  chat: 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5',
+  analysis: 'M4 4h16v16H4zM8 15v-3M12 15V8M16 15v-5',
 };
 
 export default function Icon({ name, size = 22 }: { name: keyof typeof P | string; size?: number }) {

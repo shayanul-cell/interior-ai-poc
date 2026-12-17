@@ -6,9 +6,10 @@ import os
 import tempfile
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
+from .assistant import interpret
 from .cad import CadError
 from .pipeline import process
 
@@ -60,4 +61,18 @@ async def create_plan(file: UploadFile = File(...), units: str = Form("auto")):
 def sample_plan(units: str = "auto"):
     if units not in UNITS:
         raise HTTPException(422, f"units must be one of {sorted(UNITS)}")
-    return process(SAMPLES / "sample_2bhk.dxf", units, name="Sample 2BHK (made-up plan, 12 × 9 m)")
+    return process(SAMPLES / "sample_2bhk_full.dxf", units, name="Sample 2BHK (made-up plan, 12 × 9 m)")
+
+
+@app.post("/api/chat")
+def chat(ctx: dict = Body(...)):
+    """Design assistant. Rule-based for now; the same design tools will serve an AI model later."""
+    if not isinstance(ctx.get("message"), str) or not ctx["message"].strip():
+        raise HTTPException(422, "Type a message.")
+    if not isinstance(ctx.get("rooms"), list) or not isinstance(ctx.get("design"), dict):
+        raise HTTPException(422, "Open a plan first.")
+    try:
+        return interpret(ctx)
+    except Exception as exc:
+        log.exception("chat failed")
+        raise HTTPException(422, f"Sorry, I couldn't process that ({type(exc).__name__}). Try a shorter request.") from exc

@@ -33,6 +33,7 @@ ROOM_TYPES = [
 TYPE_RANK = ["living", "bedroom", "kitchen", "dining", "study", "garage", "bath", "balcony", "utility", "closet", "pooja", "corridor"]
 # Door/window size tags ("3068", "5050 XO", "16070 O.H. DOOR") are not room names.
 TAG_RE = re.compile(r"^\d{3,}\b|\b(door|window|win|s\.g\.d)\b", re.I)
+MEP_LAYER_RE = re.compile(r"elec|power|light|lght|ltg|plumb|sanit|drain|water|ceil|rcp|hvac|mech|(?:^|[-_ ])[EPM][-_]", re.I)
 DIM_RE = re.compile(r"^[\d\s.,'\"x×X\-+:/()mMfFtT]+$")
 
 
@@ -55,6 +56,8 @@ class Door:
     open: tuple[float, float]
     r: float
     lintel: Rect
+    layer: str = ""
+    h: str = ""
 
 
 @dataclass
@@ -102,6 +105,8 @@ class Plan:
     rooms: list[Room]
     grid: Grid
     warnings: list[str] = field(default_factory=list)
+    k: float = 1.0                          # drawing units -> metres
+    origin: tuple[float, float] = (0.0, 0.0)  # drawing point that maps to (0, 0)
 
 
 def _norm(v):
@@ -177,12 +182,14 @@ def pick_unit(raw: Raw, choice: str, extent: float, wall_segs) -> tuple[str, str
 
 def interpret(raw: Raw, unit_choice: str = "auto") -> Plan:
     warns: list[str] = []
-    xs = [q[0] for s in raw.segs for q in (s.a, s.b)]
-    ys = [q[1] for s in raw.segs for q in (s.a, s.b)]
-    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
     raw_walls = [(s.a, s.b) for s in raw.segs if kind_of(s.layer, s.hint) == "wall"]
     if not raw_walls:
         raw_walls = [(s.a, s.b) for s in raw.segs if kind_of(s.layer, s.hint) == "other" and not SKIP_RE.search(s.layer)]
+    # Size the plan by its walls when there are any, so title blocks, north arrows and notes don't move it.
+    ext = raw_walls if len(raw_walls) >= 4 else [(s.a, s.b) for s in raw.segs]
+    xs = [q[0] for ab in ext for q in ab]
+    ys = [q[1] for ab in ext for q in ab]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
     unit, how = pick_unit(raw, unit_choice, max(x1 - x0, y1 - y0), raw_walls)
     k, cx, cy = UNIT[unit], (x0 + x1) / 2, (y0 + y1) / 2
     tf = lambda q: ((q[0] - cx) * k, (q[1] - cy) * k)
@@ -211,13 +218,14 @@ def interpret(raw: Raw, unit_choice: str = "auto") -> Plan:
     # A generic openings layer mixes windows with door leaves and closet doors. Every
     # opening closes its room, but only those in walls facing outside are windows.
     openings = find_windows(opening_lines([(a, b) for a, b, kd, _ in segs if kd == "opening"], doors, walls), walls)
-    texts = [(tf(t.p), t.s) for t in raw.texts]
+    # Electrical, plumbing and ceiling notes ("FALSE CEILING +2850") are not room names.
+    texts = [(tf(t.p), t.s) for t in raw.texts if not MEP_LAYER_RE.search(t.layer)]
     plugs = find_doorways(walls, [d.lintel for d in doors] + windows + openings)
     grid, rooms = find_rooms(walls, doors, windows + openings + plugs, texts, warns)
     door_tags = [p for p, s in texts if re.search(r"\bdoor\b|\bo\.h\.", s, re.I)]
     windows += [o for o in openings if faces_outside(o, grid)
                 and not any(math.dist(p, (o.cx, o.cy)) < max(1.5, o.len / 2) for p in door_tags)]
-    return Plan(unit, how, ((x1 - x0) * k, (y1 - y0) * k), walls, doors, windows, rooms, grid, warns)
+    return Plan(unit, how, ((x1 - x0) * k, (y1 - y0) * k), walls, doors, windows, rooms, grid, warns, k, (cx, cy))
 
 
 def find_doorways(walls: list[Rect], filled: list[Rect]) -> list[Rect]:
@@ -375,7 +383,7 @@ def find_doors(raw: Raw, tf, walls: list[Rect]) -> list[Door]:
         th = max(0.1, min(0.4, wh.th if wh else 0.15))
         u, o = _norm(_sub(closed, c)), _norm(_sub(opened, c))
         mid = ((c[0] + closed[0]) / 2 - o[0] * th / 2, (c[1] + closed[1]) / 2 - o[1] * th / 2)
-        doors.append(Door(c, closed, opened, r, Rect(mid[0], mid[1], r, th, math.atan2(u[1], u[0]))))
+        doors.append(Door(c, closed, opened, r, Rect(mid[0], mid[1], r, th, math.atan2(u[1], u[0])), a.layer, a.h))
     return doors
 
 

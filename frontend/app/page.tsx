@@ -1,15 +1,18 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AnalysisPanel from '@/components/Analysis';
+import type { ChatMsg } from '@/components/Chat';
 import BuildLoader from '@/components/BuildLoader';
 import Icon from '@/components/Icons';
 import { ItemInspector, RoomInspector } from '@/components/Inspector';
 import Sidebar, { Rail, type Tab } from '@/components/Sidebar';
 import Viewer3D, { type Viewer3DHandle } from '@/components/Viewer3D';
-import { samplePlan, uploadPlan } from '@/lib/api';
-import { CATALOG, designFromPlan, loadDesign, roomAt, saveDesign } from '@/lib/catalog';
+import { samplePlan, sendChat, uploadPlan } from '@/lib/api';
+import { CATALOG, designFromPlan, FLOORS, loadDesign, PAINTS, roomAt, saveDesign } from '@/lib/catalog';
+import { emptyReview, loadReview, reviewedPlan, saveReview } from '@/lib/review';
 import { clashes } from '@/lib/geom';
-import type { Design, PlacedItem, PlanResponse, RoomFinish, ViewOptions } from '@/lib/types';
+import type { Design, PlacedItem, PlanResponse, Review, RoomFinish, StyleName, ViewOptions } from '@/lib/types';
 import type { Mode, Tool, ViewerEvents } from '@/lib/viewer';
 
 const HISTORY = 50;
@@ -33,6 +36,10 @@ export default function Home() {
   const [status, setStatus] = useState('Building the sample plan');
   const [busy, setBusy] = useState(true);
   const [over, setOver] = useState(false);
+  const [review, setReview] = useState<Review>(emptyReview());
+  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [chat, setChat] = useState<ChatMsg[]>([]);
+  const [chatBusy, setChatBusy] = useState(false);
   const viewer = useRef<Viewer3DHandle>(null);
   const lastSource = useRef<File | 'sample'>('sample');
 
@@ -53,6 +60,10 @@ export default function Home() {
       setMode('3d');
       setTool('select');
       setRoomId(biggest?.id ?? null);
+      setReview(loadReview(p));
+      setChat([]);
+      if (src !== 'sample' && p.analysis) { setShowAnalysis(true); setTab(null); } // a new upload opens on its analysis
+      else setShowAnalysis(false);
       setStatus('');
     } catch (e) {
       setStatus(`Could not read this plan: ${(e as Error).message}`);
@@ -67,6 +78,13 @@ export default function Home() {
   useEffect(() => {
     if (plan && design) saveDesign(plan, design);
   }, [plan, design]);
+
+  useEffect(() => {
+    if (plan) saveReview(plan, review);
+  }, [plan, review]);
+  // The views show the plan as reviewed: doors and windows the user rejected are taken out.
+  const rejected = Object.keys(review.marks).filter((k) => review.marks[k].state === 'rejected').sort().join();
+  const viewPlan = useMemo(() => (plan ? reviewedPlan(plan, review) : null), [plan, rejected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const commit = (next: Design) => {
     if (design && design !== next) {
@@ -213,6 +231,38 @@ export default function Home() {
     onMeasure: setMeasure,
   };
 
+  const askAssistant = async (text: string) => {
+    if (!plan || !design) return;
+    setChat((c) => [...c, { role: 'user', text }]);
+    setChatBusy(true);
+    try {
+      const { drawing: _drawing, ...analysis } = plan.analysis ?? ({} as NonNullable<PlanResponse['analysis']>);
+      const r = await sendChat({
+        message: text, rooms: plan.rooms.map((r) => ({ ...r, camera: undefined, name: design.rooms[r.id]?.name || r.name })),
+        design, analysis: plan.analysis ? analysis : null, catalog: CATALOG, floors: FLOORS, paints: PAINTS,
+        style: options.style, roomId: focus ?? (roomCard ? roomId : null), selected,
+      });
+      if (r.design) {
+        commit(r.design);
+        setOptions((o) => ({ ...o, furniture: true }));
+      }
+      if (r.style && r.style !== options.style) setOptions((o) => ({ ...o, style: r.style as StyleName }));
+      if (r.highlight?.item != null && r.design) {
+        setSelected(r.highlight.item);
+        setRoomCard(false);
+      } else if (r.highlight?.room != null) {
+        setRoomId(r.highlight.room);
+        setRoomCard(true);
+        setSelected(null);
+      }
+      setChat((c) => [...c, { role: 'assistant', text: r.reply, changes: r.design ? r.changes.length : 0 }]);
+    } catch (e) {
+      setChat((c) => [...c, { role: 'assistant', text: (e as Error).message, error: true }]);
+    } finally {
+      setChatBusy(false);
+    }
+  };
+
   const nameOf = (id: number) => design?.rooms[id]?.name || plan?.rooms.find((r) => r.id === id)?.name || 'Room';
   const room = plan?.rooms.find((r) => r.id === roomId);
   const hint =
@@ -234,6 +284,9 @@ export default function Home() {
             <input type="file" accept=".dxf" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) run(f, units); e.target.value = ''; }} />
           </label>
           <button className="tb-btn" onClick={() => run('sample', units)} disabled={busy}><span>Sample</span></button>
+          <button className="tb-btn" aria-pressed={showAnalysis} onClick={() => { if (!showAnalysis && tab !== 'chat') setTab(null); setShowAnalysis(!showAnalysis); }} disabled={!plan?.analysis} title="Everything extracted from the drawing, with sources">
+            <Icon name="analysis" size={20} /><span>Analysis</span>{review.approved && <i className="dot-ok" aria-label="approved" />}
+          </button>
         </div>
         <div className="seg" role="radiogroup" aria-label="View mode">
           {([['2d', '2D'], ['3d', '3D'], ['walk', 'Walk']] as [Mode, string][]).map(([m, l]) => (
@@ -261,6 +314,7 @@ export default function Home() {
           onOptions={setOptions}
           onUnits={(u) => { setUnits(u); run(lastSource.current, u); }}
           onReset={() => { if (plan) { commit(designFromPlan(plan)); setSelected(null); } }}
+          chat={chat} chatBusy={chatBusy} onChat={askAssistant} onChatClear={() => setChat([])}
         />
         <section
           className={`view${over ? ' over' : ''}`}
@@ -269,7 +323,7 @@ export default function Home() {
           onDrop={(e) => { const f = e.dataTransfer.files[0]; if (f) { e.preventDefault(); setOver(false); run(f, units); } }}
         >
           <Viewer3D
-            ref={viewer} plan={plan} design={design} options={options} mode={mode} tool={tool} focus={focus} roomId={roomCard ? roomId : null} selected={selected}
+            ref={viewer} plan={viewPlan} design={design} options={options} mode={mode} tool={tool} focus={focus} roomId={roomCard ? roomId : null} selected={selected}
             events={events}
             onDropItem={(i, x, y) => {
               const at = viewer.current?.planPoint(x, y);
@@ -303,6 +357,14 @@ export default function Home() {
             />
           ) : null)}
 
+          {showAnalysis && plan?.analysis && design && (
+            <AnalysisPanel
+              plan={plan} design={design} review={review} onReview={setReview}
+              onRename={(id, n) => setFinish(id, { name: n && n !== plan.rooms.find((r) => r.id === id)?.name ? n : undefined })}
+              onClose={() => setShowAnalysis(false)}
+              onOpenRoom={(id) => { setShowAnalysis(false); focusRoom(id); }}
+            />
+          )}
           {busy && <BuildLoader title={status} />}
           {!busy && status && <div className="status" role="status">{status}</div>}
           {over && <div className="dropzone">Drop the DXF file to open it</div>}

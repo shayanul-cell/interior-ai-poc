@@ -16,6 +16,9 @@ Internal R&D proof of concept, mTouch Labs.
 | Rooms | Walls + doors + windows rasterised (0.1 m grid). Exterior flood fill, then each closed region is a room. Name/type from text labels, else guessed from area | Working |
 | Furniture | Rules per room type: against a wall, inside the room, clear of door swings, with walking space in front | Working (rule-based, not AI yet) |
 | 3D | three.js: cutaway dollhouse, top view, "step inside" camera per room, 4 styles | Working |
+| Analysis report | Every element with its source (layer + entity handle), method, status (detected / calculated / inferred / uncertain / conflicting) and confidence. Room, wall, door and window schedules; columns, electrical, plumbing, ceiling (RCP notes, levels, outlines), finishes, existing furniture blocks, CAD layer and block inventory; missing information and in-drawing conflicts | Working (`backend/app/analysis.py`) |
+| Review | Click any element to outline it on the original drawing; verify, reject (rejected doors/windows leave the 3D), correct (extracted value kept), report missing items, approve the plan. Stored per browser | Working |
+| Assistant | Chat panel. Answers questions from the extracted data and edits the design (add, move, resize, rotate, recolour, remove, floors, paint, style) through size- and overlap-checked tools. Rule-based for now; an AI model plugs into the same tools later | Working (`backend/app/assistant.py`) |
 | Photoreal AI render | – | Next phase |
 
 Measured on the included sample (`backend/samples/sample_2bhk.dxf`) and a variant drawn with polylines, door blocks and MTEXT (`backend/tests/variant_polyline_blocks.dxf`): 7/7 rooms, 7/7 doors, 9/9 windows, room areas within 1% of true values. These are synthetic test plans; real architect files still need testing.
@@ -76,7 +79,9 @@ DWG is proprietary. The backend converts it with the free **ODA File Converter**
 
 `POST /api/plans` – form fields `file` (.dxf/.dwg, ≤ 30 MB) and `units` (`auto|mm|cm|m|in|ft`). Returns the scene JSON (see `frontend/lib/types.ts`). Errors: 415 wrong type, 413 too large, 422 drawing not usable (message says why).
 
-`GET /api/plans/sample?units=auto` – same output for the bundled sample.
+`GET /api/plans/sample?units=auto` – same output for the bundled sample (`samples/sample_2bhk_full.dxf`: the 2BHK plus column, electrical, plumbing and ceiling layers, built by `scripts/make_full_sample.py`).
+
+`POST /api/chat` – JSON `{message, rooms, design, analysis, catalog, floors, paints, style, roomId, selected}`. Returns `{reply, design|null, style, changes, highlight, engine}`. The design is only changed when every check passes.
 
 `GET /api/health`.
 

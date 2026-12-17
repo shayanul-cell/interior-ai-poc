@@ -59,6 +59,7 @@ export interface PlanResponse {
   items: Item[];
   warnings: string[];
   stats: { walls: number; doors: number; windows: number; rooms: number; items: number; ms: number };
+  analysis: Analysis | null;
 }
 
 export type StyleName = 'Modern' | 'Contemporary' | 'Minimalist' | 'Luxury';
@@ -98,4 +99,89 @@ export interface RoomFinish {
 export interface Design {
   items: PlacedItem[];
   rooms: Record<number, RoomFinish>;
+}
+
+/* ---- Architectural analysis (traceable extraction) ---- */
+export type Status = 'detected' | 'calculated' | 'inferred' | 'uncertain' | 'conflicting' | 'not available';
+
+/** One extracted element. Fields beyond the common ones depend on its kind. */
+export interface El {
+  id: string;
+  type?: string;
+  status: Status;
+  method: string;
+  confidence: number;
+  layer: string | null;
+  handle: string | null;
+  pos?: Vec2;
+  room?: number | null;
+  roomName?: string | null;
+  [k: string]: unknown;
+}
+
+export interface RoomReport {
+  id: number;
+  name: string;
+  type: RoomType;
+  nameStatus: Status;
+  nameSource: string;
+  typeStatus: Status;
+  area: number;
+  size: Vec2;
+  perimeter: number;
+  center: Vec2;
+  bbox: [number, number, number, number];
+  ceilingHeight: number | null;
+  falseCeiling: number | null;
+  doors: string[];
+  windows: string[];
+  electrical: Record<string, number>;
+  plumbing: Record<string, number>;
+  furniture: Record<string, number>;
+  status: Status;
+  method: string;
+  confidence: number;
+  layer: string | null;
+  handle: string | null;
+  statedSize?: { size: Vec2; text: string; handle: string; layer: string };
+}
+
+export interface Analysis {
+  summary: { label: string; value: string | null; status: Status }[];
+  rooms: RoomReport[];
+  walls: El[];
+  doors: El[];
+  windows: El[];
+  columns: El[];
+  electrical: El[];
+  plumbing: El[];
+  ceiling: El[];
+  furniture: El[];
+  finishes: El[];
+  notes: { text: string; layer: string; handle: string; pos: Vec2 }[];
+  missing: { item: string; detail: string }[];
+  conflicts: { item: string; detail: string; handle?: string; layer?: string; room?: number }[];
+  inventory: {
+    entities: number;
+    byType: Record<string, number>;
+    layers: { name: string; category: string; entities: Record<string, number>; total: number }[];
+    blocks: { name: string; count: number; category: string; type: string | null }[];
+    texts: number;
+    space: string;
+    truncated: boolean;
+  };
+  quality: { elements: number; confidence: number | null };
+  drawing: { layers: { name: string; category: string; segs: number[] }[]; texts: [number, number, string, string][]; sampled: boolean };
+}
+
+/** The user's review of the extraction: verifications, corrections (originals kept), reports of missing items. */
+export interface ReviewMark {
+  state: 'verified' | 'rejected' | 'corrected';
+  value?: Record<string, string | number>;
+}
+export interface Review {
+  marks: Record<string, ReviewMark>;
+  added: { id: string; kind: string; room: number | null; note: string; at: string }[];
+  history: { at: string; id: string; change: string }[];
+  approved?: string;
 }

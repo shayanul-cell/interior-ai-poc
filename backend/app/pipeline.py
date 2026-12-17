@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .analysis import analyse
 from .cad import extract, load_document
 from .detect import Plan, Room, interpret
 from .furnish import furnish, room_camera
@@ -58,7 +59,14 @@ def process(path: Path, units: str = "auto", name: str | None = None) -> dict:
             cams[r.id] = {"eye": [round(r.cx, 3), round(r.cy, 3), 1.6], "target": [round(r.cx + 1, 3), round(r.cy, 3), 0.7]}
     g = plan.grid
     building = (g.C != -2)
+    try:
+        report = analyse(raw, plan)
+    except Exception:  # the report is extra: never lose the plan over it
+        log.exception("analysis failed")
+        report = None
+        plan.warnings.append("The detailed analysis could not be built for this drawing.")
     return {
+        "analysis": report,
         "file": name or path.name,
         "units": {"unit": plan.unit, "source": plan.unit_source},
         "size": [round(plan.size[0], 2), round(plan.size[1], 2)],

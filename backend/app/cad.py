@@ -29,6 +29,7 @@ class Seg:
     b: tuple[float, float]
     layer: str
     hint: str = ""
+    h: str = ""  # source entity handle (the top-level INSERT for block contents)
 
 
 @dataclass
@@ -40,6 +41,7 @@ class Arc:
     sweep: float
     layer: str
     hint: str = ""
+    h: str = ""
 
 
 @dataclass
@@ -47,6 +49,25 @@ class Text:
     p: tuple[float, float]
     s: str
     layer: str
+    h: str = ""
+
+
+@dataclass
+class Sym:
+    """A block reference (symbol): light point, WC, column, furniture..."""
+    name: str
+    p: tuple[float, float]
+    layer: str
+    h: str
+    size: tuple[float, float] = (0.0, 0.0)  # block extents in drawing units, when cheap to get
+
+
+@dataclass
+class Shape:
+    """A small closed outline (possible column, fixture)."""
+    pts: list
+    layer: str
+    h: str
 
 
 @dataclass
@@ -54,8 +75,14 @@ class Raw:
     segs: list[Seg] = field(default_factory=list)
     arcs: list[Arc] = field(default_factory=list)
     texts: list[Text] = field(default_factory=list)
+    syms: list[Sym] = field(default_factory=list)
+    circles: list = field(default_factory=list)  # (centre, radius, layer, handle): drawn only, never walls
+    shapes: list[Shape] = field(default_factory=list)
+    counts: dict = field(default_factory=dict)  # layer -> entity type -> count
     insunits: str | None = None
     truncated: bool = False
+    version: str = ""
+    space: str = "model"
 
 
 VIEW_RE = re.compile(r"(?<![a-z])(sections?|elevations?|elev)(?![a-z])", re.I)
@@ -117,6 +144,37 @@ def _plain(e) -> str:
 
 
 MAX_SEGS = 400_000  # keeps huge drawings within the server's time and memory budget
+MAX_SYMS = 20_000
+_BLOCK_SIZES: dict = {}
+
+
+def _ins_pos(e) -> tuple[float, float]:
+    try:
+        return _xy(e.ocs().to_wcs(e.dxf.insert))
+    except Exception:
+        return _xy(e.dxf.insert)
+
+
+def _block_size(doc, name: str, ins) -> tuple[float, float]:
+    """Width and height of a block's contents (cached per block), times the insert's scale."""
+    key = (id(doc), name)
+    if key not in _BLOCK_SIZES:
+        size = (0.0, 0.0)
+        try:
+            from ezdxf import bbox
+            box = bbox.extents(doc.blocks.get(name), fast=True)
+            if box.has_data:
+                size = (float(box.size.x), float(box.size.y))
+        except Exception:
+            pass
+        if len(_BLOCK_SIZES) > 5000:
+            _BLOCK_SIZES.clear()
+        _BLOCK_SIZES[key] = size
+    w, h = _BLOCK_SIZES[key]
+    try:
+        return (abs(w * ins.dxf.get("xscale", 1.0)), abs(h * ins.dxf.get("yscale", 1.0)))
+    except Exception:
+        return (w, h)
 
 
 def _hidden_layers(doc) -> set[str]:
@@ -145,10 +203,11 @@ def _flat(e, rel: float = 0.01) -> list[tuple[float, float]]:
 
 
 def extract(doc) -> Raw:
-    raw = Raw(insunits=INSUNITS.get(int(doc.header.get("$INSUNITS", 0) or 0)))
+    raw = Raw(insunits=INSUNITS.get(int(doc.header.get("$INSUNITS", 0) or 0)), version=str(doc.dxfversion))
     hidden = _hidden_layers(doc)
+    seg_mark = [0]
 
-    def walk(entities, layer_override: str | None, hint: str, depth: int) -> None:
+    def walk(entities, layer_override: str | None, hint: str, depth: int, src: str = "") -> None:
         for e in entities:
             if len(raw.segs) > MAX_SEGS:
                 raw.truncated = True
@@ -159,11 +218,15 @@ def extract(doc) -> Raw:
                 layer = layer_override
             if layer in hidden:
                 continue
+            h = src or str(e.dxf.get("handle", "") or "")
+            per = raw.counts.setdefault(layer, {})
+            per[t] = per.get(t, 0) + 1
+            n_segs, n_arcs, n_texts, n_shapes = len(raw.segs), len(raw.arcs), len(raw.texts), len(raw.shapes)
             try:
                 if t == "LINE":
                     raw.segs.append(Seg(_xy(e.dxf.start), _xy(e.dxf.end), layer, hint))
                 elif t in ("LWPOLYLINE", "POLYLINE") and _has_bulge(e):
-                    walk(e.virtual_entities(), layer, hint, depth)  # arcs inside polylines (door swings)
+                    walk(e.virtual_entities(), layer, hint, depth, h)  # arcs inside polylines (door swings)
                 elif t == "LWPOLYLINE":
                     pts = [_xy(p) for p in e.vertices_in_wcs()]
                     _poly(raw, pts, e.closed, layer, hint)
@@ -178,6 +241,9 @@ def extract(doc) -> Raw:
                     c = _xy(e.ocs().to_wcs(e.dxf.center))
                     sweep = (e.dxf.end_angle - e.dxf.start_angle) % 360 or 360
                     raw.arcs.append(Arc(c, _xy(e.start_point), _xy(e.end_point), float(e.dxf.radius), sweep, layer, hint))
+                elif t == "CIRCLE":
+                    if len(raw.circles) < 50_000:
+                        raw.circles.append((_xy(e.ocs().to_wcs(e.dxf.center)), float(e.dxf.radius), layer, h))
                 elif t in ("ELLIPSE", "SPLINE"):
                     pts = _flat(e)
                     if len(pts) > 1:
@@ -192,7 +258,7 @@ def extract(doc) -> Raw:
                     if len(pts) > 2:
                         _poly(raw, pts, True, layer, hint)
                 elif t == "MLINE":
-                    walk(e.virtual_entities(), layer, hint or "wall", depth)
+                    walk(e.virtual_entities(), layer, hint or "wall", depth, h)
                 elif t == "HATCH":
                     if kind_of(layer, hint) == "wall" or (e.dxf.get("solid_fill", 0) and not SKIP_RE.search(layer)):
                         from ezdxf import path as ezpath
@@ -206,19 +272,26 @@ def extract(doc) -> Raw:
                         raw.texts.append(Text(_text_pos(e), s, layer))
                 elif t == "INSERT" and depth < 8:
                     name = e.dxf.name
-                    h = hint or ("door" if DOOR_RE.search(name) else "window" if WIN_RE.search(name) else "")
+                    hb = hint or ("door" if DOOR_RE.search(name) else "window" if WIN_RE.search(name) else "")
                     for att in getattr(e, "attribs", []):  # room tags are often block attributes
                         s = _plain(att)
                         if s and not att.dxf.get("invisible", 0):
                             raw.texts.append(Text(_text_pos(att), s, att.dxf.get("layer", layer)))
                     inserts = e.multi_insert() if t == "INSERT" and getattr(e, "mcount", 1) > 1 else [e]
                     for ins in inserts:
+                        if len(raw.syms) < MAX_SYMS and not name.startswith("*"):
+                            raw.syms.append(Sym(name, _ins_pos(ins), layer, h if depth == 0 else (src or h), _block_size(doc, name, ins)))
                         try:
-                            walk(ins.virtual_entities(), layer, h, depth + 1)
+                            walk(ins.virtual_entities(), layer, hb, depth + 1, src or h)
                         except Exception:
                             continue  # broken block: skip it
             except Exception:
                 continue
+            # tag everything this entity produced with its source handle
+            for lst, n0 in ((raw.segs, n_segs), (raw.arcs, n_arcs), (raw.texts, n_texts), (raw.shapes, n_shapes)):
+                for x in lst[n0:]:
+                    if not x.h:
+                        x.h = h
 
     def plan_views(entities):
         top = list(entities)
@@ -239,6 +312,7 @@ def extract(doc) -> Raw:
         for lay in doc.layouts:
             if lay.name.lower() != "model":
                 walk(plan_views(e for e in lay if e.dxftype() != "VIEWPORT"), None, "", 0)
+                raw.space = f"layout {lay.name}"
     if not raw.segs:
         raise CadError("No lines were found in this drawing. It may be empty, or hold only an image or 3D solids.")
     return raw
@@ -297,6 +371,8 @@ def _poly(raw: Raw, pts, closed: bool, layer: str, hint: str) -> None:
         raw.segs.append(Seg(a, b, layer, hint))
     if closed and len(pts) > 2:
         raw.segs.append(Seg(pts[-1], pts[0], layer, hint))
+        if len(pts) <= 12 and len(raw.shapes) < 50_000:
+            raw.shapes.append(Shape(list(pts), layer, ""))
 
 
 def arc_radius(a: Arc) -> float:

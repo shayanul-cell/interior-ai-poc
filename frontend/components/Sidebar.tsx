@@ -3,11 +3,13 @@
 import { STYLE_NAMES } from '@/lib/styles';
 import type { Design, PlanResponse, RoomFinish, StyleName, ViewOptions } from '@/lib/types';
 import Catalog from './Catalog';
+import Chat, { type ChatMsg } from './Chat';
 import Icon from './Icons';
 import { ColorSwatches, FloorSwatches } from './Swatches';
 
-export type Tab = 'rooms' | 'add' | 'finish' | 'view' | 'info';
+export type Tab = 'chat' | 'rooms' | 'add' | 'finish' | 'view' | 'info';
 const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: 'chat', label: 'Assistant', icon: 'chat' },
   { id: 'rooms', label: 'Rooms', icon: 'rooms' },
   { id: 'add', label: 'Furniture', icon: 'add' },
   { id: 'finish', label: 'Finishes', icon: 'paint' },
@@ -31,6 +33,10 @@ interface Props {
   onOptions: (o: ViewOptions) => void;
   onUnits: (u: string) => void;
   onReset: () => void;
+  chat: ChatMsg[];
+  chatBusy: boolean;
+  onChat: (text: string) => void;
+  onChatClear: () => void;
 }
 
 export function Rail({ tab, onTab }: { tab: Tab | null; onTab: (t: Tab | null) => void }) {
@@ -62,6 +68,8 @@ export default function Sidebar(p: Props) {
         <h2>{title}</h2>
         <button className="icon-btn" onClick={() => p.onTab(null)} aria-label="Close panel"><Icon name="close" size={18} /></button>
       </header>
+
+      {tab === 'chat' && <Chat messages={p.chat} busy={p.chatBusy} onSend={p.onChat} onClear={p.onChatClear} />}
 
       {tab === 'rooms' && (
         <>
