@@ -8,6 +8,7 @@
   --chip: light-dark(#f1f3f9, #16234d);
   --band: #0b1f4b;
   --acc: #e0115f;
+  --build-bg: light-dark(rgba(228, 233, 242, 0.94), rgba(10, 20, 48, 0.94));
 }
 * { box-sizing: border-box; min-width: 0; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Red Hat Text", system-ui, sans-serif; overflow-x: clip; }
@@ -65,3 +66,26 @@ button:focus-visible, select:focus-visible, label:focus-within { outline: 2px so
   .view { order: -1; height: 62vh; }
   .panel { max-height: none; border-right: 0; }
 }
+
+/* construction loader */
+.build { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center;
+  background: var(--build-bg); backdrop-filter: blur(4px); z-index: 2; animation: build-in .25s ease-out; }
+.build-art { width: min(420px, 70vw); height: auto; overflow: visible; }
+.build-text { display: grid; gap: 4px; max-width: 420px; }
+.build-text b { font: 700 18px "Red Hat Display", system-ui, sans-serif; }
+.build-step { color: var(--sub); font-size: 14px; animation: build-in .35s ease-out; }
+.build-text small { color: var(--sub); font-size: 12px; margin-top: 4px; }
+.bp-grid line { stroke: light-dark(#b9c6e4, #1d2c5c); stroke-width: .5; }
+.bp-plan { fill: none; stroke: #3b6fd8; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 2.4s ease-in-out infinite; }
+.blk { fill: var(--acc); transform-box: fill-box; transform-origin: 50% 100%; }
+.blocks .blk { opacity: 0; animation: stack 4.4s cubic-bezier(.3,1.4,.5,1) infinite; }
+.blocks .blk:nth-child(5n+2), .blocks .blk:nth-child(5n+4) { fill: light-dark(#0b1f4b, #e8ecf7); }
+.crane-mast { fill: #f2b12d; }
+.cable { stroke: light-dark(#0b1f4b, #e8ecf7); stroke-width: 1; }
+.trolley { animation: trolley 2.2s ease-in-out infinite alternate; }
+.load { fill: light-dark(#0b1f4b, #e8ecf7); }
+.ground { stroke: light-dark(#0b1f4b, #e8ecf7); stroke-width: 2; stroke-linecap: round; }
+@keyframes draw { 0% { stroke-dashoffset: 1; } 55%, 100% { stroke-dashoffset: 0; } }
+@keyframes stack { 0% { opacity: 0; transform: translateY(-40px); } 12% { opacity: 1; transform: none; } 85% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+@keyframes trolley { from { transform: translateX(140px); } to { transform: translateX(185px); } }
+@keyframes build-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

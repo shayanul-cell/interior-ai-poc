@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import BuildLoader from '@/components/BuildLoader';
 import Panel from '@/components/Panel';
 import Viewer3D, { type Viewer3DHandle } from '@/components/Viewer3D';
 import { samplePlan, uploadPlan } from '@/lib/api';
@@ -11,15 +12,15 @@ export default function Home() {
   const [options, setOptions] = useState<ViewOptions>({ style: 'Modern', walls: 'cut', furniture: true, labels: true });
   const [units, setUnits] = useState('auto');
   const [view, setView] = useState<View>({ kind: 'overview' });
-  const [status, setStatus] = useState('Loading sample plan…');
-  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('Building the sample plan');
+  const [busy, setBusy] = useState(true);
   const viewer = useRef<Viewer3DHandle>(null);
   const lastSource = useRef<File | 'sample'>('sample');
 
   const run = useCallback(async (src: File | 'sample', u: string) => {
     lastSource.current = src;
     setBusy(true);
-    setStatus(src === 'sample' ? 'Loading sample plan…' : `Reading ${src.name}…`);
+    setStatus(src === 'sample' ? 'Building the sample plan' : `Building ${src.name}`);
     try {
       const p = src === 'sample' ? await samplePlan(u) : await uploadPlan(src, u);
       setPlan(p);
@@ -56,7 +57,8 @@ export default function Home() {
         />
         <section className="view">
           <Viewer3D ref={viewer} plan={plan} options={options} />
-          {status && <div className="status" role="status">{status}</div>}
+          {busy && <BuildLoader title={status} />}
+          {!busy && status && <div className="status" role="status">{status}</div>}
           <div className="hint">Drag to orbit · scroll to zoom · right-drag to pan</div>
         </section>
       </main>

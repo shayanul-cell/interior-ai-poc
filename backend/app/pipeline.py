@@ -1,6 +1,7 @@
 """End-to-end: CAD file -> JSON scene description the frontend renders."""
 from __future__ import annotations
 
+import logging
 import time
 from pathlib import Path
 
@@ -9,6 +10,8 @@ import numpy as np
 from .cad import extract, load_document
 from .detect import Plan, Room, interpret
 from .furnish import furnish, room_camera
+
+log = logging.getLogger(__name__)
 
 
 def _runs(mask: np.ndarray, x0: float, y0: float, g: float, pad: float) -> list[list[float]]:
@@ -25,14 +28,14 @@ def _runs(mask: np.ndarray, x0: float, y0: float, g: float, pad: float) -> list[
     return out
 
 
-def _room_json(plan: Plan, r: Room, items) -> dict:
+def _room_json(plan: Plan, r: Room, cams) -> dict:
     g = plan.grid
     return {
         "id": r.id, "name": r.name, "type": r.type, "typeGuessed": r.guess, "label": r.label,
         "area": round(float(r.area), 2), "size": [round(float(r.size[0]), 2), round(float(r.size[1]), 2)],
         "center": [round(float(r.cx), 3), round(float(r.cy), 3)], "bbox": [round(float(v), 3) for v in r.bb],
         "floor": _runs(g.C == r.id, g.x0, g.y0, g.g, 0.08),
-        "camera": room_camera(plan, r, items),
+        "camera": cams[r.id],
     }
 
 
@@ -41,7 +44,18 @@ def process(path: Path, units: str = "auto", name: str | None = None) -> dict:
     doc = load_document(path)
     raw = extract(doc)
     plan = interpret(raw, units)
-    items = furnish(plan)
+    try:
+        items = furnish(plan)
+    except Exception:  # furniture is a bonus: never lose the plan over it
+        log.exception("furnish failed")
+        items = []
+        plan.warnings.append("Furniture could not be placed in this plan.")
+    cams = {}
+    for r in plan.rooms:
+        try:
+            cams[r.id] = room_camera(plan, r, items)
+        except Exception:
+            cams[r.id] = {"eye": [round(r.cx, 3), round(r.cy, 3), 1.6], "target": [round(r.cx + 1, 3), round(r.cy, 3), 0.7]}
     g = plan.grid
     building = (g.C != -2)
     return {
@@ -52,7 +66,7 @@ def process(path: Path, units: str = "auto", name: str | None = None) -> dict:
         "doors": [{"hinge": list(map(lambda v: round(v, 4), d.hinge)), "closed": [round(v, 4) for v in d.closed],
                    "open": [round(v, 4) for v in d.open], "width": round(d.r, 3), "lintel": d.lintel.as_dict()} for d in plan.doors],
         "windows": [w.as_dict() for w in plan.windows],
-        "rooms": [_room_json(plan, r, items) for r in plan.rooms],
+        "rooms": [_room_json(plan, r, cams) for r in plan.rooms],
         "slab": _runs(building, g.x0, g.y0, g.g, 0.0),
         "items": [{k: (round(v, 4) if isinstance(v, float) else v) for k, v in it.items()} for it in items],
         "warnings": plan.warnings,

@@ -23,6 +23,7 @@ export class Viewer {
   private view: View = { kind: 'overview' };
   private dirty = true;
   private anim: ((t: number) => void) | null = null;
+  private grow: ((t: number) => boolean) | null = null; // construction animation after a new plan
   private raf = 0;
   private ro: ResizeObserver;
 
@@ -58,6 +59,10 @@ export class Viewer {
     const loop = (t: number) => {
       this.raf = requestAnimationFrame(loop);
       this.anim?.(t);
+      if (this.grow) {
+        if (this.grow(t)) this.grow = null;
+        this.dirty = true;
+      }
       if (this.controls.update()) this.dirty = true;
       if (this.dirty) {
         r.render(this.scene, this.camera);
@@ -84,7 +89,7 @@ export class Viewer {
   setPlan(plan: PlanResponse | null) {
     this.plan = plan;
     this.view = { kind: 'overview' };
-    this.build();
+    this.build(true);
     if (plan) this.setView({ kind: 'overview' });
   }
 
@@ -97,6 +102,7 @@ export class Viewer {
   /** Test hook: jump to the end of a camera move and draw now. */
   settle() {
     this.anim?.(performance.now() + 1e6);
+    if (this.grow?.(performance.now() + 1e6)) this.grow = null;
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }
@@ -161,11 +167,18 @@ export class Viewer {
     this.sprites = [];
   }
 
-  private build() {
+  private build(animate = false) {
     this.clear();
+    this.grow = null;
+    this.renderer.shadowMap.autoUpdate = false;
     const plan = this.plan;
     this.dirty = true;
     if (!plan) return;
+    // Construction animation: walls rise in a sweep across the plan, then furniture drops in, then labels.
+    const rise: { o: THREE.Object3D; y0: number; yc: number; d: number }[] = [];
+    const drops: { o: THREE.Object3D; d: number }[] = [];
+    const sx = Math.max(plan.size[0], 1), sy = Math.max(plan.size[1], 1);
+    const sweep = (x: number, y: number) => Math.max(0, Math.min(1, (x / sx + 0.5 + 0.5 - y / sy) / 2)) * 1100;
     const root = (this.root = new THREE.Group());
     this.scene.add(root);
     const S = STYLES[this.opts.style];
@@ -180,6 +193,7 @@ export class Viewer {
       mesh.rotation.y = r.ang;
       mesh.castShadow = mesh.receiveShadow = true;
       root.add(mesh);
+      rise.push({ o: mesh, y0, yc: (y0 + y1) / 2, d: sweep(r.cx, r.cy) });
       return mesh;
     };
 
@@ -191,6 +205,7 @@ export class Viewer {
       leaf.position.set(d.hinge[0], 0, -d.hinge[1]);
       leaf.rotation.y = Math.atan2(o.y, o.x);
       root.add(leaf);
+      rise.push({ o: leaf, y0: 0, yc: 0, d: sweep(d.hinge[0], d.hinge[1]) + 250 });
       box(leaf, d.width / 2, 0, 0, d.width - 0.02, 0.04, Math.min(2.05, H), m.wood);
       box(leaf, d.width - 0.12, 0.04, 1.0, 0.12, 0.02, 0.025, m.metal, false);
     }
@@ -222,6 +237,7 @@ export class Viewer {
         g.position.set(it.cx, 0, -it.cy);
         g.rotation.y = it.rot;
         root.add(g);
+        drops.push({ o: g, d: 1350 + sweep(it.cx, it.cy) * 0.6 });
         PIECES[it.type]?.(g, it, m, { cutaway: cut, hasFeature: !!S.feature });
         if (m.feature && (it.type === 'bed' || it.type === 'sofa')) box(g, 0, -it.d / 2 - 0.005, 0, it.w + 0.9, 0.012, H - 0.01, m.feature, false);
       }
@@ -250,6 +266,44 @@ export class Viewer {
     sc.updateProjectionMatrix();
     this.sun.position.set(span * 0.5, span * 1.1, span * 0.7);
     this.renderer.shadowMap.needsUpdate = true;
+    if (animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) this.animateBuild(rise, drops);
+  }
+
+  private animateBuild(rise: { o: THREE.Object3D; y0: number; yc: number; d: number }[], drops: { o: THREE.Object3D; d: number }[]) {
+    const sprites = this.sprites;
+    const END = 2900, start = performance.now();
+    const clamp = (v: number) => Math.max(0, Math.min(1, v));
+    const outCubic = (k: number) => 1 - (1 - k) ** 3;
+    const outBack = (k: number) => 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2;
+    this.renderer.shadowMap.autoUpdate = true;
+    this.grow = (now) => {
+      const t = now - start;
+      for (const r of rise) {
+        const k = Math.max(0.001, outCubic(clamp((t - r.d) / 500)));
+        r.o.scale.y = k;
+        r.o.position.y = r.y0 + (r.yc - r.y0) * k;
+      }
+      for (const f of drops) {
+        const k = clamp((t - f.d) / 550);
+        f.o.visible = k > 0;
+        f.o.position.y = (1 - outBack(k)) * 2.2;
+      }
+      for (const sp of sprites) (sp.material as THREE.SpriteMaterial).opacity = clamp((t - 2300) / 500);
+      if (t < END) return false;
+      for (const r of rise) {
+        r.o.scale.y = 1;
+        r.o.position.y = r.yc;
+      }
+      for (const f of drops) {
+        f.o.visible = true;
+        f.o.position.y = 0;
+      }
+      for (const sp of sprites) (sp.material as THREE.SpriteMaterial).opacity = 1;
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.needsUpdate = true;
+      return true;
+    };
+    this.grow(start);
   }
 
   /** Flat floor mesh from [xa, ya, xb, yb] rectangles (metres); UVs in world units so textures tile evenly. */

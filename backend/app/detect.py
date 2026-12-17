@@ -194,9 +194,17 @@ def interpret(raw: Raw, unit_choice: str = "auto") -> Plan:
         wall_segs = [(a, b) for a, b, kd, layer in segs if kd == "other" and not SKIP_RE.search(layer)]
         warns.append("No wall layer found, so all plain lines were treated as possible walls.")
 
+    if raw.truncated:
+        warns.append("This drawing is very large, so only part of it was read.")
     walls = pair_walls(wall_segs, has_wall_layer)
     if not walls:
-        raise CadError("No walls found. Walls must be drawn as two parallel lines 60–500 mm apart.")
+        # Walls drawn as single lines (centre lines or sketches): use the lines themselves as thin walls.
+        cand = wall_segs or [(a, b) for a, b, kd, layer in segs if kd != "skip" and not SKIP_RE.search(layer)]
+        walls = [Rect((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, math.dist(a, b), 0.12, math.atan2(b[1] - a[1], b[0] - a[0]))
+                 for a, b in cand if math.dist(a, b) >= 0.3]
+        if not walls:
+            raise CadError("No walls found in this drawing. Walls should be drawn as lines on the floor plan.")
+        warns.append("Walls are drawn as single lines, so wall thickness was assumed.")
 
     doors = find_doors(raw, tf, walls)
     windows = find_windows([(a, b) for a, b, kd, _ in segs if kd == "window"], walls)
@@ -204,11 +212,61 @@ def interpret(raw: Raw, unit_choice: str = "auto") -> Plan:
     # opening closes its room, but only those in walls facing outside are windows.
     openings = find_windows(opening_lines([(a, b) for a, b, kd, _ in segs if kd == "opening"], doors, walls), walls)
     texts = [(tf(t.p), t.s) for t in raw.texts]
-    grid, rooms = find_rooms(walls, doors, windows + openings, texts, warns)
+    plugs = find_doorways(walls, [d.lintel for d in doors] + windows + openings)
+    grid, rooms = find_rooms(walls, doors, windows + openings + plugs, texts, warns)
     door_tags = [p for p, s in texts if re.search(r"\bdoor\b|\bo\.h\.", s, re.I)]
     windows += [o for o in openings if faces_outside(o, grid)
                 and not any(math.dist(p, (o.cx, o.cy)) < max(1.5, o.len / 2) for p in door_tags)]
     return Plan(unit, how, ((x1 - x0) * k, (y1 - y0) * k), walls, doors, windows, rooms, grid, warns)
+
+
+def find_doorways(walls: list[Rect], filled: list[Rect]) -> list[Rect]:
+    """Door-sized gaps between two walls in line (doorways drawn without a swing, sliding doors):
+    plug them so the rooms on either side stay separate."""
+    ends = []
+    for k, w in enumerate(walls):
+        if w.len < 0.2:
+            continue
+        u = (math.cos(w.ang), math.sin(w.ang))
+        for sgn in (1, -1):
+            e = (w.cx + u[0] * sgn * w.len / 2, w.cy + u[1] * sgn * w.len / 2)
+            ends.append((e, (u[0] * sgn, u[1] * sgn), k))
+    cell = 1.5
+    grid: dict[tuple[int, int], list[int]] = {}
+    for n, (e, _, _) in enumerate(ends):
+        grid.setdefault((math.floor(e[0] / cell), math.floor(e[1] / cell)), []).append(n)
+    centres = [(f.cx, f.cy, max(f.len, 0.6)) for f in filled]
+    out, seen = [], set()
+    for n, (e, d, k) in enumerate(ends):
+        ci, cj = math.floor(e[0] / cell), math.floor(e[1] / cell)
+        best = None
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                for m in grid.get((ci + di, cj + dj), ()):
+                    e2, d2, k2 = ends[m]
+                    if k2 == k or _dot(d, d2) > -0.998:
+                        continue
+                    v = _sub(e2, e)
+                    gap, side = _dot(v, d), abs(v[0] * d[1] - v[1] * d[0])
+                    w1, w2 = walls[k], walls[k2]
+                    if not 0.55 <= gap <= 1.35 or side > min(w1.th, w2.th) / 2:
+                        continue
+                    if best is None or gap < best[0]:
+                        best = (gap, m)
+        if best is None:
+            continue
+        gap, m = best
+        key = (min(n, m), max(n, m))
+        if key in seen:
+            continue
+        seen.add(key)
+        e2 = ends[m][0]
+        mid = ((e[0] + e2[0]) / 2, (e[1] + e2[1]) / 2)
+        if any(math.dist(mid, (x, y)) < L / 2 + 0.2 for x, y, L in centres):
+            continue  # already a door or window there
+        th = min(walls[k].th, walls[ends[m][2]].th)
+        out.append(Rect(mid[0], mid[1], gap, th, math.atan2(d[1], d[0])))
+    return out
 
 
 def pair_walls(raw_segs, has_wall_layer: bool) -> list[Rect]:
@@ -296,10 +354,17 @@ def find_doors(raw: Raw, tf, walls: list[Rect]) -> list[Door]:
         if dh > 0.35:
             continue
         if leaves is None:  # door leaf lines, usually drawn in the open position from the hinge
-            leaves = [(tf(sg.a), tf(sg.b)) for sg in raw.segs if kind_of(sg.layer, sg.hint) == "door"]
+            leaves = {}
+            for sg in raw.segs:
+                if kind_of(sg.layer, sg.hint) != "wall":
+                    a_, b_ = tf(sg.a), tf(sg.b)
+                    for p_, q_ in ((a_, b_), (b_, a_)):
+                        leaves.setdefault((round(p_[0] / 0.1), round(p_[1] / 0.1)), []).append((p_, q_))
         tol = 0.05 * r
         def leaf_to(p):
-            return any((math.dist(a_, c) < tol and math.dist(b_, p) < tol) or (math.dist(b_, c) < tol and math.dist(a_, p) < tol) for a_, b_ in leaves)
+            ci, cj = round(c[0] / 0.1), round(c[1] / 0.1)
+            return any(math.dist(a_, c) < tol and math.dist(b_, p) < tol
+                       for di in (-1, 0, 1) for dj in (-1, 0, 1) for a_, b_ in leaves.get((ci + di, cj + dj), ()))
         l0, l1 = leaf_to(p0), leaf_to(p1)
         if l0 != l1:
             closed, opened = (p1, p0) if l0 else (p0, p1)
@@ -482,6 +547,21 @@ def _geodesic_owner(C: np.ndarray, rid: int, seed_cells, g: float) -> np.ndarray
     return owner
 
 
+def _leaks(C, labels, border, texts, x0, y0, g) -> bool:
+    """True when a room name (not an outdoor one) lands in space connected to the outside."""
+    H, W = C.shape
+    for p, s in texts:
+        if len(s.split()) > 3 or DIM_RE.match(s) or TAG_RE.search(s):
+            continue
+        t = room_type(s)
+        if not t or t == "balcony":
+            continue
+        i, j = int((p[0] - x0) / g), int((p[1] - y0) / g)
+        if 0 <= i < W and 0 <= j < H and labels[j, i] in border:
+            return True
+    return False
+
+
 def find_rooms(walls, doors, windows, texts, warns) -> tuple[Grid, list[Room]]:
     rs = [math.hypot(w.len, w.th) / 2 for w in walls]
     x0 = min(w.cx - r for w, r in zip(walls, rs)) - 1
@@ -502,7 +582,22 @@ def find_rooms(walls, doors, windows, texts, warns) -> tuple[Grid, list[Room]]:
 
     labels, n = ndimage.label(C == 0)  # 4-connected
     border = set(np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))) - {0}
-    C[np.isin(labels, list(border))] = -2
+    if _leaks(C, labels, border, texts, x0, y0, g):
+        # A room name sits "outside": an outer opening (sliding door, unmarked gap) let the inside
+        # leak out. Find the outside again with gaps up to ~2.6 m closed, and keep the rest as rooms.
+        k = max(1, int(round(1.3 / g)))
+        walls_m = C == -1
+        closed = ndimage.binary_closing(np.pad(walls_m, k), structure=np.ones((3, 3)), iterations=k)[k:-k, k:-k]
+        ext_lab, _ = ndimage.label(~closed)
+        ext_ids = set(np.unique(np.concatenate([ext_lab[0], ext_lab[-1], ext_lab[:, 0], ext_lab[:, -1]]))) - {0}
+        outside = np.isin(ext_lab, list(ext_ids)) & ~walls_m
+        inside = (C == 0) & ~outside
+        labels, n = ndimage.label(inside)
+        C[outside] = -2
+        border = set()
+        warns.append("Some outer openings were not closed in the drawing, so they were closed automatically.")
+    else:
+        C[np.isin(labels, list(border))] = -2
 
     rooms: list[Room] = []
     rid = 0

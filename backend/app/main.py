@@ -1,6 +1,7 @@
 """FastAPI service: upload a floor plan, get back a furnished 3D scene description."""
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 from pathlib import Path
@@ -11,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .cad import CadError
 from .pipeline import process
 
+log = logging.getLogger(__name__)
 SAMPLES = Path(__file__).resolve().parent.parent / "samples"
 MAX_BYTES = 30 * 1024 * 1024
 UNITS = {"auto", "mm", "cm", "m", "in", "ft"}
@@ -46,6 +48,12 @@ async def create_plan(file: UploadFile = File(...), units: str = Form("auto")):
             return process(path, units, name=file.filename)
         except CadError as exc:
             raise HTTPException(422, str(exc)) from exc
+        except MemoryError as exc:
+            raise HTTPException(422, "This drawing is too large for the demo server. Remove extra sheets and try again.") from exc
+        except Exception as exc:  # never a bare 500: tell the user what happened
+            log.exception("could not process %s", file.filename)
+            raise HTTPException(422, "This drawing could not be read as a floor plan. "
+                                     f"Try another DXF, or set the drawing units by hand. ({type(exc).__name__})") from exc
 
 
 @app.get("/api/plans/sample")
