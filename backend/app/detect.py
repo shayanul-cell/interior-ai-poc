@@ -284,6 +284,7 @@ def pair_walls(raw_segs, has_wall_layer: bool) -> list[Rect]:
 
 def find_doors(raw: Raw, tf, walls: list[Rect]) -> list[Door]:
     doors = []
+    leaves = None
     for a in raw.arcs:
         if a.sweep < 60 or a.sweep > 120 or kind_of(a.layer, a.hint) == "window":
             continue
@@ -294,9 +295,18 @@ def find_doors(raw: Raw, tf, walls: list[Rect]) -> list[Door]:
         dh, wh = nearest_wall(c, walls)
         if dh > 0.35:
             continue
-        d0, _ = nearest_wall(p0, walls)
-        d1, _ = nearest_wall(p1, walls)
-        closed, opened = (p0, p1) if d0 <= d1 else (p1, p0)
+        if leaves is None:  # door leaf lines, usually drawn in the open position from the hinge
+            leaves = [(tf(sg.a), tf(sg.b)) for sg in raw.segs if kind_of(sg.layer, sg.hint) == "door"]
+        tol = 0.05 * r
+        def leaf_to(p):
+            return any((math.dist(a_, c) < tol and math.dist(b_, p) < tol) or (math.dist(b_, c) < tol and math.dist(a_, p) < tol) for a_, b_ in leaves)
+        l0, l1 = leaf_to(p0), leaf_to(p1)
+        if l0 != l1:
+            closed, opened = (p1, p0) if l0 else (p0, p1)
+        else:
+            d0, _ = nearest_wall(p0, walls)
+            d1, _ = nearest_wall(p1, walls)
+            closed, opened = (p0, p1) if d0 <= d1 else (p1, p0)
         th = max(0.1, min(0.4, wh.th if wh else 0.15))
         u, o = _norm(_sub(closed, c)), _norm(_sub(opened, c))
         mid = ((c[0] + closed[0]) / 2 - o[0] * th / 2, (c[1] + closed[1]) / 2 - o[1] * th / 2)
@@ -536,7 +546,9 @@ def find_rooms(walls, doors, windows, texts, warns) -> tuple[Grid, list[Room]]:
     names = split_open_plans(grid, rooms, names)
     by_id = {r.id: r for r in rooms}
     for rid, found_names in names.items():
-        r = by_id[rid]
+        r = by_id.get(rid)
+        if r is None or not found_names:
+            continue
         # Room names are short; longer typed text is usually a note ("wall between garage and ...").
         typed = [(s, t) for s, t, _ in found_names if t and len(s.split()) <= 3]
         if not typed:

@@ -57,6 +57,10 @@ class Raw:
     insunits: str | None = None
 
 
+VIEW_RE = re.compile(r"(?<![a-z])(sections?|elevations?|elev)(?![a-z])", re.I)
+PLAN_RE = re.compile(r"(?<![a-z])plan(?![a-z])", re.I)
+
+
 def kind_of(layer: str, hint: str) -> str:
     if hint:
         return hint
@@ -145,13 +149,53 @@ def extract(doc) -> Raw:
             except Exception:
                 continue
 
-    walk(doc.modelspace(), None, "", 0)
+    top = list(doc.modelspace())
+    # Sheets often hold the plan next to sections/elevations: keep only the plan views.
+    def is_other_view(e) -> bool:
+        if e.dxftype() == "INSERT":
+            return bool(VIEW_RE.search(e.dxf.name))
+        if e.dxftype() in ("TEXT", "MTEXT"):
+            return bool(VIEW_RE.search(_plain(e))) and not PLAN_RE.search(_plain(e))
+        return False
+    kept = [e for e in top if not is_other_view(e)]
+    if any(e.dxftype() == "INSERT" for e in kept) or len(kept) > len(top) // 2:
+        top = kept
+    walk(top, None, "", 0)
     if not raw.segs:
         raise CadError("No lines were found in this drawing.")
     return raw
 
 
+def _fit_arc(pts) -> tuple[tuple[float, float], float, float] | None:
+    """Centre, radius and sweep (deg) if an open polyline traces a circular arc (door swings drawn as segments)."""
+    if len(pts) < 6:
+        return None
+    (ax, ay), (bx, by), (cx, cy) = pts[0], pts[len(pts) // 2], pts[-1]
+    d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) < 1e-9:
+        return None
+    a2, b2, c2 = ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy
+    o = ((a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d, (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d)
+    r = math.dist(o, pts[0])
+    if r <= 0 or any(abs(math.dist(o, q) - r) > 0.02 * r for q in pts):
+        return None
+    sweep = 0.0
+    for q0, q1 in zip(pts, pts[1:]):
+        t0, t1 = math.atan2(q0[1] - o[1], q0[0] - o[0]), math.atan2(q1[1] - o[1], q1[0] - o[0])
+        step = (t1 - t0 + math.pi) % (2 * math.pi) - math.pi
+        if abs(step) > math.radians(30):
+            return None
+        sweep += step
+    sweep = abs(math.degrees(sweep))
+    return (o, r, sweep) if 20 <= sweep <= 200 else None
+
+
 def _poly(raw: Raw, pts, closed: bool, layer: str, hint: str) -> None:
+    fit = None if closed else _fit_arc(pts)
+    if fit:
+        o, r, sweep = fit
+        raw.arcs.append(Arc(o, pts[0], pts[-1], r, sweep, layer, hint))
+        return
     for a, b in zip(pts, pts[1:]):
         raw.segs.append(Seg(a, b, layer, hint))
     if closed and len(pts) > 2:
