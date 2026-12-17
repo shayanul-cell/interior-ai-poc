@@ -51,7 +51,8 @@ COLOURS = {
     "mustard": "#c99a2e", "yellow": "#e6c35c", "pink": "#ddb0b0", "blush": "#ecd2cb", "lavender": "#b9aecb", "purple": "#6f5a85",
     "marble": "#efece6", "gold": "#c7a250",
 }
-STYLES = ["Modern", "Contemporary", "Minimalist", "Luxury"]
+STYLES = sorted(["Modern", "Contemporary", "Minimalist", "Luxury", "Scandinavian", "Japandi", "Industrial", "Contemporary Indian",
+                 "Traditional Indian", "Mediterranean", "Bohemian"], key=len, reverse=True)  # longest first: "Contemporary Indian" before "Contemporary"
 ACTION_VERBS = r"add|put|place|insert|include|move|shift|push|slide|bring|remove|delete|take out|get rid of|drop|change|make|paint|set|rotate|turn|use|resize|swap|replace|introduce|give|apply|colou?r|enlarge|shrink|widen|reduce|increase"
 QUESTION_START = re.compile(r"^(?:what|whats|what's|how|which|is|are|does|do|did|can|explain|describe|tell|show|list|where|why|summari[sz]e|give me|suggest|recommend|help)\b", re.I)
 
@@ -312,6 +313,7 @@ class Tools:
 
     def set_style(self, style):
         self.style = style
+        self.design["style"] = style
         self.changed = True
         return True, f"Switched the whole home to the {style} style."
 
@@ -426,7 +428,7 @@ class Reader:
         typ, label, item = self.find_item(low, rid, explicit)
         # whole-home style
         for s in STYLES:
-            if re.search(r"\b" + s.lower() + r"\b", low) and re.search(r"style|look|theme|make|switch|change|use", low):
+            if re.search(r"\b" + s.lower() + r"\b", low) and re.search(r"style|look|theme|mood|make|switch|change|use|go", low):
                 ok, m = self.t.set_style(s)
                 self.done.append(m)
                 return True

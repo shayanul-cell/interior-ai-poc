@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AnalysisPanel from '@/components/Analysis';
+import Moodboard from '@/components/Moodboard';
 import type { ChatMsg } from '@/components/Chat';
 import BuildLoader from '@/components/BuildLoader';
 import Icon from '@/components/Icons';
@@ -16,6 +17,10 @@ import type { Design, PlacedItem, PlanResponse, Review, RoomFinish, StyleName, V
 import type { Mode, Tool, ViewerEvents } from '@/lib/viewer';
 
 const HISTORY = 50;
+type Step = 'plan' | 'mood' | '3d' | 'furnish';
+const STEPS: { id: Step; label: string }[] = [
+  { id: 'plan', label: 'Plan' }, { id: 'mood', label: 'Moodboard' }, { id: '3d', label: '3D' }, { id: 'furnish', label: 'Furniture' },
+];
 
 export default function Home() {
   const [plan, setPlan] = useState<PlanResponse | null>(null);
@@ -28,7 +33,7 @@ export default function Home() {
   const [focus, setFocus] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>('3d');
   const [tool, setTool] = useState<Tool>('select');
-  const [tab, setTab] = useState<Tab | null>('add');
+  const [tab, setTab] = useState<Tab | null>(null);
   const [clash, setClash] = useState<string[]>([]);
   const [measure, setMeasure] = useState<number | null>(null);
   const [options, setOptions] = useState<ViewOptions>({ style: 'Modern', walls: 'cut', furniture: true, labels: true });
@@ -37,7 +42,8 @@ export default function Home() {
   const [busy, setBusy] = useState(true);
   const [over, setOver] = useState(false);
   const [review, setReview] = useState<Review>(emptyReview());
-  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [step, setStep] = useState<Step>('mood');
+  const showAnalysis = step === 'plan';
   const [chat, setChat] = useState<ChatMsg[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
   const viewer = useRef<Viewer3DHandle>(null);
@@ -62,8 +68,9 @@ export default function Home() {
       setRoomId(biggest?.id ?? null);
       setReview(loadReview(p));
       setChat([]);
-      if (src !== 'sample' && p.analysis) { setShowAnalysis(true); setTab(null); } // a new upload opens on its analysis
-      else setShowAnalysis(false);
+      // A new upload opens on its analysis; then moodboard, 3D, furniture.
+      setStep(src !== 'sample' && p.analysis ? 'plan' : 'mood');
+      setTab(null);
       setStatus('');
     } catch (e) {
       setStatus(`Could not read this plan: ${(e as Error).message}`);
@@ -85,6 +92,20 @@ export default function Home() {
   // The views show the plan as reviewed: doors and windows the user rejected are taken out.
   const rejected = Object.keys(review.marks).filter((k) => review.marks[k].state === 'rejected').sort().join();
   const viewPlan = useMemo(() => (plan ? reviewedPlan(plan, review) : null), [plan, rejected]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const style: StyleName = design?.style ?? 'Modern';
+  const setStyle = (st: StyleName) => { if (design && design.style !== st) commit({ ...design, style: st }); };
+  // The 3D step shows the shell with the moodboard's finishes; furniture comes in the next step.
+  const viewOptions = useMemo(() => ({ ...options, style, furniture: step === 'furnish' && options.furniture }), [options, style, step]);
+  const goStep = (st: Step) => {
+    setStep(st);
+    setSelected(null);
+    setTool('select');
+    if (st === 'furnish') { setTab('add'); setOptions((o) => ({ ...o, furniture: true })); }
+    else if (st === '3d') setTab((t) => (t === 'chat' ? t : 'finish'));
+    else setTab((t) => (t === 'chat' ? t : null));
+    if (st === 'plan' || st === 'mood') setMode('3d');
+  };
 
   const commit = (next: Design) => {
     if (design && design !== next) {
@@ -156,6 +177,7 @@ export default function Home() {
     setSelected(id);
     setRoomId(room.id);
     if (!options.furniture) setOptions({ ...options, furniture: true });
+    setStep('furnish');
   };
 
   const pickRoom = (id: number | null) => {
@@ -176,6 +198,7 @@ export default function Home() {
     }
   };
   const switchMode = (m: Mode) => {
+    if (step === 'plan' || step === 'mood') goStep('3d');
     setMode(m);
     if (m === 'walk') setTool('select');
     setSelected(null);
@@ -225,6 +248,7 @@ export default function Home() {
       if (it) setRoomId(it.room);
     },
     onRoomPick: pickRoom,
+    onRoomOpen: (id) => focusRoom(id),
     onDesign: (d) => commit(d),
     onMode: (m) => setMode(m),
     onClash: setClash,
@@ -240,13 +264,14 @@ export default function Home() {
       const r = await sendChat({
         message: text, rooms: plan.rooms.map((r) => ({ ...r, camera: undefined, name: design.rooms[r.id]?.name || r.name })),
         design, analysis: plan.analysis ? analysis : null, catalog: CATALOG, floors: FLOORS, paints: PAINTS,
-        style: options.style, roomId: focus ?? (roomCard ? roomId : null), selected,
+        style, roomId: focus ?? (roomCard ? roomId : null), selected,
       });
       if (r.design) {
-        commit(r.design);
-        setOptions((o) => ({ ...o, furniture: true }));
+        commit(r.style ? { ...r.design, style: r.style as StyleName } : r.design);
+        // furniture changes belong to the furniture step; finish changes show in 3D
+        if (r.highlight?.item != null) { setStep('furnish'); setOptions((o) => ({ ...o, furniture: true })); }
+        else if (step === 'plan' || step === 'mood') setStep('3d');
       }
-      if (r.style && r.style !== options.style) setOptions((o) => ({ ...o, style: r.style as StyleName }));
       if (r.highlight?.item != null && r.design) {
         setSelected(r.highlight.item);
         setRoomCard(false);
@@ -284,10 +309,14 @@ export default function Home() {
             <input type="file" accept=".dxf" hidden disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; if (f) run(f, units); e.target.value = ''; }} />
           </label>
           <button className="tb-btn" onClick={() => run('sample', units)} disabled={busy}><span>Sample</span></button>
-          <button className="tb-btn" aria-pressed={showAnalysis} onClick={() => { if (!showAnalysis && tab !== 'chat') setTab(null); setShowAnalysis(!showAnalysis); }} disabled={!plan?.analysis} title="Everything extracted from the drawing, with sources">
-            <Icon name="analysis" size={20} /><span>Analysis</span>{review.approved && <i className="dot-ok" aria-label="approved" />}
-          </button>
         </div>
+        <nav className="steps" aria-label="Steps">
+          {STEPS.map((st, i) => (
+            <button key={st.id} aria-current={step === st.id ? 'step' : undefined} onClick={() => goStep(st.id)} disabled={!plan || (st.id === 'plan' && !plan.analysis)}>
+              <span className="n">{i + 1}</span>{st.label}{st.id === 'plan' && review.approved && <i className="dot-ok" aria-label="approved" />}
+            </button>
+          ))}
+        </nav>
         <div className="seg" role="radiogroup" aria-label="View mode">
           {([['2d', '2D'], ['3d', '3D'], ['walk', 'Walk']] as [Mode, string][]).map(([m, l]) => (
             <button key={m} role="radio" aria-checked={mode === m} onClick={() => switchMode(m)} disabled={!plan}>
@@ -304,14 +333,14 @@ export default function Home() {
       </header>
 
       <div className="work">
-        <Rail tab={tab} onTab={setTab} />
+        <Rail tab={tab} onTab={setTab} hide={step === 'furnish' ? [] : ['add']} />
         <Sidebar
-          tab={tab} onTab={setTab} plan={plan} design={design} roomId={roomId} focus={focus} options={options} units={units}
+          tab={tab} onTab={setTab} plan={plan} design={design} roomId={roomId} focus={focus} options={viewOptions} units={units}
           onRoom={(id) => pickRoom(id)}
           onFocus={focusRoom}
           onFinish={setFinish}
           onAdd={(i) => addItem(i)}
-          onOptions={setOptions}
+          onOptions={(o) => { if (o.style !== style) setStyle(o.style); setOptions({ ...o, furniture: step === 'furnish' ? o.furniture : options.furniture }); }}
           onUnits={(u) => { setUnits(u); run(lastSource.current, u); }}
           onReset={() => { if (plan) { commit(designFromPlan(plan)); setSelected(null); } }}
           chat={chat} chatBusy={chatBusy} onChat={askAssistant} onChatClear={() => setChat([])}
@@ -323,7 +352,7 @@ export default function Home() {
           onDrop={(e) => { const f = e.dataTransfer.files[0]; if (f) { e.preventDefault(); setOver(false); run(f, units); } }}
         >
           <Viewer3D
-            ref={viewer} plan={viewPlan} design={design} options={options} mode={mode} tool={tool} focus={focus} roomId={roomCard ? roomId : null} selected={selected}
+            ref={viewer} plan={viewPlan} design={design} options={viewOptions} mode={mode} tool={tool} focus={focus} roomId={roomCard ? roomId : null} selected={selected}
             events={events}
             onDropItem={(i, x, y) => {
               const at = viewer.current?.planPoint(x, y);
@@ -361,9 +390,15 @@ export default function Home() {
             <AnalysisPanel
               plan={plan} design={design} review={review} onReview={setReview}
               onRename={(id, n) => setFinish(id, { name: n && n !== plan.rooms.find((r) => r.id === id)?.name ? n : undefined })}
-              onClose={() => setShowAnalysis(false)}
-              onOpenRoom={(id) => { setShowAnalysis(false); focusRoom(id); }}
+              onClose={() => goStep('mood')}
+              onOpenRoom={(id) => { goStep('3d'); focusRoom(id); }}
             />
+          )}
+          {step === 'mood' && plan && design && (
+            <Moodboard plan={plan} design={design} current={style} onApply={setStyle} onNext={() => goStep('3d')} onBack={() => goStep(plan.analysis ? 'plan' : 'mood')} />
+          )}
+          {step === '3d' && plan && !busy && (
+            <button className="btn pri nextcta" onClick={() => goStep('furnish')}>Next: add furniture →</button>
           )}
           {busy && <BuildLoader title={status} />}
           {!busy && status && <div className="status" role="status">{status}</div>}

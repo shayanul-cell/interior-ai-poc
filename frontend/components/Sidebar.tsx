@@ -39,10 +39,10 @@ interface Props {
   onChatClear: () => void;
 }
 
-export function Rail({ tab, onTab }: { tab: Tab | null; onTab: (t: Tab | null) => void }) {
+export function Rail({ tab, onTab, hide = [] }: { tab: Tab | null; onTab: (t: Tab | null) => void; hide?: Tab[] }) {
   return (
     <nav className="rail" aria-label="Tools">
-      {TABS.map((t) => (
+      {TABS.filter((t) => !hide.includes(t.id)).map((t) => (
         <button key={t.id} aria-pressed={tab === t.id} onClick={() => onTab(tab === t.id ? null : t.id)} title={t.label}>
           <Icon name={t.icon} />
           <span>{t.label}</span>

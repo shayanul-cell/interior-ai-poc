@@ -62,7 +62,9 @@ export interface PlanResponse {
   analysis: Analysis | null;
 }
 
-export type StyleName = 'Modern' | 'Contemporary' | 'Minimalist' | 'Luxury';
+export type StyleName =
+  | 'Modern' | 'Contemporary' | 'Minimalist' | 'Luxury' | 'Scandinavian' | 'Japandi' | 'Industrial'
+  | 'Contemporary Indian' | 'Traditional Indian' | 'Mediterranean' | 'Bohemian';
 export type WallMode = 'cut' | 'full';
 export type View = { kind: 'overview' } | { kind: 'top' } | { kind: 'room'; roomId: number };
 
@@ -99,6 +101,7 @@ export interface RoomFinish {
 export interface Design {
   items: PlacedItem[];
   rooms: Record<number, RoomFinish>;
+  style?: StyleName; // the moodboard picked for the whole home
 }
 
 /* ---- Architectural analysis (traceable extraction) ---- */

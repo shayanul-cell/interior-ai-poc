@@ -15,6 +15,7 @@ export type Tool = 'select' | 'measure';
 export interface ViewerEvents {
   onSelect?: (id: number | null) => void;
   onRoomPick?: (roomId: number | null) => void;
+  onRoomOpen?: (roomId: number) => void; // a room's name tag was clicked
   onDesign?: (d: Design) => void;
   onMode?: (m: Mode) => void;
   onClash?: (names: string[]) => void;
@@ -435,6 +436,7 @@ export class Viewer {
       this.drawMeasure(p);
       return;
     }
+    if (this.labelAt(e.clientX, e.clientY) != null) return; // a room tag: opened on release
     this.ray.setFromCamera(this.ndc(e.clientX, e.clientY), this.cam);
     const hit = this.ray.intersectObjects([...this.groups.values()], true)[0];
     let o: THREE.Object3D | null = hit?.object ?? null;
@@ -459,7 +461,14 @@ export class Viewer {
       if (p) this.drawMeasure(p);
       return;
     }
-    if (!this.drag || !this.plan || !this.design) return;
+    if (!this.drag) {
+      if (!this.down && this.mode !== 'walk' && this.tool === 'select') {
+        const over = this.labelAt(e.clientX, e.clientY) != null;
+        if (over !== this.overLabel) { this.overLabel = over; this.host.style.cursor = over ? 'pointer' : ''; }
+      }
+      return;
+    }
+    if (!this.plan || !this.design) return;
     const g = this.groups.get(this.drag.id), p = this.floorPoint(e.clientX, e.clientY), it = this.item(this.drag.id);
     if (!g || !p || !it) return;
     p.sub(this.drag.off);
@@ -496,6 +505,13 @@ export class Viewer {
     }
     // A click (not a camera drag) on empty floor picks that room; elsewhere clears the selection.
     if (!drag && down && this.plan && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5 && e.target === this.renderer.domElement) {
+      const tagged = this.labelAt(e.clientX, e.clientY);
+      if (tagged != null) {
+        this.select(null);
+        this.setRoom(tagged);
+        this.events.onRoomOpen?.(tagged);
+        return;
+      }
       this.ray.setFromCamera(this.ndc(e.clientX, e.clientY), this.cam);
       const hit = this.ray.intersectObjects([...this.floors.values()], false)[0];
       this.select(null);
@@ -504,6 +520,17 @@ export class Viewer {
       this.events.onRoomPick?.(id);
     }
   };
+
+  private overLabel = false;
+
+  /** Room id of the name tag under the pointer, if any. */
+  private labelAt(x: number, y: number): number | null {
+    const tags = this.sprites.filter((s) => s.userData.roomId != null && s.visible);
+    if (!tags.length) return null;
+    this.ray.setFromCamera(this.ndc(x, y), this.cam);
+    const hit = this.ray.intersectObjects(tags, false)[0];
+    return hit ? (hit.object.userData.roomId as number) : null;
+  }
 
   // ---------------------------------------------------------------- measure tool
 
@@ -746,6 +773,7 @@ export class Viewer {
         const name = finish[r.id]?.name || r.name;
         const sp = this.mode === '2d' ? tag(`${name}  ${r.area.toFixed(1)} m²`, 'rgba(255,255,255,0.92)', INK, this.textSize()) : label(name, `${r.area.toFixed(1)} m² · ${r.size[0].toFixed(1)} × ${r.size[1].toFixed(1)} m`);
         sp.position.set(r.center[0], this.mode === '2d' ? 4 : H + 0.6, -r.center[1]);
+        sp.userData.roomId = r.id;
         this.sprites.push(sp);
         root.add(sp);
       }

@@ -40,6 +40,7 @@ const Viewer3D = forwardRef<Viewer3DHandle, Props>(function Viewer3D(props, ref)
       v.events = {
         onSelect: (id) => ev().onSelect?.(id),
         onRoomPick: (id) => ev().onRoomPick?.(id),
+        onRoomOpen: (id) => ev().onRoomOpen?.(id),
         onDesign: (d) => ev().onDesign?.(d),
         onMode: (m) => ev().onMode?.(m),
         onClash: (n) => ev().onClash?.(n),

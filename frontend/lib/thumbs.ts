@@ -1,23 +1,25 @@
 import * as THREE from 'three';
 import { PIECES } from './furniture';
-import { makeMaterials, type Mats } from './materials';
+import { floorTexture, makeMaterials, type Mats } from './materials';
 import { STYLES } from './styles';
+import type { StyleName } from './types';
 
 /** Small 3/4-view pictures of each catalog piece, rendered once in the browser and cached. */
 let renderer: THREE.WebGLRenderer | null = null;
-let mats: Mats | null = null;
+const matsByStyle = new Map<StyleName, Mats>();
 const cache = new Map<string, string>();
 
-export function thumbnail(type: string, w: number, d: number, size = 160): string {
-  const key = `${type}:${w}:${d}`;
+export function thumbnail(type: string, w: number, d: number, size = 160, style: StyleName = 'Modern'): string {
+  const key = `${type}:${w}:${d}:${size}:${style}`;
   const hit = cache.get(key);
   if (hit) return hit;
   if (!renderer) {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setPixelRatio(1);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    mats = makeMaterials(STYLES.Modern);
   }
+  if (!matsByStyle.has(style)) matsByStyle.set(style, makeMaterials(STYLES[style]));
+  const mats = matsByStyle.get(style);
   renderer.setSize(size, size, false);
   const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight('#ffffff', '#9a9184', 1.6));
@@ -36,5 +38,23 @@ export function thumbnail(type: string, w: number, d: number, size = 160): strin
   const url = renderer.domElement.toDataURL('image/png');
   g.traverse((n) => (n as THREE.Mesh).geometry?.dispose());
   cache.set(key, url);
+  return url;
+}
+
+const swatchCache = new Map<string, string>();
+
+/** A small picture of a floor/wood material (the same procedural texture the 3D view uses). */
+export function materialImage(kind: 'wood' | 'marble' | 'tile', color: string, px = 160): string {
+  const key = `${kind}:${color}:${px}`;
+  const hit = swatchCache.get(key);
+  if (hit) return hit;
+  const tex = floorTexture(kind, color);
+  const src = tex.image as HTMLCanvasElement;
+  const c = document.createElement('canvas');
+  c.width = c.height = px;
+  c.getContext('2d')!.drawImage(src, 0, 0, src.width / 2, src.height / 2, 0, 0, px, px);
+  const url = c.toDataURL('image/png');
+  tex.dispose();
+  swatchCache.set(key, url);
   return url;
 }

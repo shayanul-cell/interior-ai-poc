@@ -274,3 +274,66 @@ body { overflow: hidden; }
   .an-tabs { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .an-tabs button { white-space: nowrap; gap: 6px; flex: none; }
 }
+
+/* ---- Steps ---- */
+.steps { display: flex; gap: 2px; background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.steps button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 13px; color: var(--sub); cursor: pointer; }
+.steps button .n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; background: var(--panel); border: 1px solid var(--line); }
+.steps button[aria-current="step"] { background: var(--band); color: #fff; }
+.steps button[aria-current="step"] .n { background: var(--acc); border-color: var(--acc); color: #fff; }
+.steps button:disabled { opacity: 0.5; cursor: default; }
+.nextcta { position: absolute; right: 16px; bottom: 16px; z-index: 4; box-shadow: 0 6px 18px rgba(11, 31, 75, 0.18); }
+
+/* ---- Moodboard ---- */
+.mood { position: absolute; inset: 0; z-index: 6; background: var(--bg); display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.mood .an-head { background: var(--panel); }
+.mood-body { display: grid; grid-template-columns: 290px minmax(0, 1fr); min-height: 0; }
+.mood-list { overflow: auto; padding: 12px; display: grid; gap: 10px; align-content: start; background: var(--panel); border-right: 1px solid var(--line); }
+.mood-card { display: grid; gap: 4px; text-align: left; padding: 10px; border-radius: 14px; border: 2px solid var(--line); background: var(--panel); cursor: pointer; color: var(--ink); }
+.mood-card:hover { border-color: #b9c3d8; }
+.mood-card[aria-pressed="true"] { border-color: var(--acc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 15%, transparent); }
+.mood-card b { font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.mood-card small { color: var(--sub); font-size: 12px; line-height: 1.35; }
+.mc-strip { display: grid; grid-template-columns: 1.6fr repeat(5, 1fr); height: 44px; border-radius: 9px; overflow: hidden; }
+.mc-strip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mc-strip i { display: block; }
+.badge { font-style: normal; font-size: 10.5px; font-weight: 700; background: color-mix(in srgb, #1f9e6a 15%, transparent); color: #13693f; border-radius: 999px; padding: 1px 7px; }
+.board { overflow: auto; padding: 18px 22px 28px; display: grid; gap: 16px; align-content: start; }
+.b-hero { position: relative; height: 300px; border-radius: 18px; overflow: hidden; box-shadow: 0 8px 24px rgba(11, 31, 75, 0.1); }
+.b-feature { position: absolute; right: 9%; width: 38%; top: 0; bottom: 30%; }
+.b-floor { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background-size: 160px; box-shadow: inset 0 8px 14px rgba(0, 0, 0, 0.12); }
+.b-sofa { position: absolute; right: 12%; bottom: 10%; width: 32%; max-width: 300px; filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.22)); }
+.b-chair { position: absolute; right: 2%; bottom: 6%; width: 14%; max-width: 130px; filter: drop-shadow(0 8px 8px rgba(0, 0, 0, 0.2)); }
+.b-title { position: absolute; left: 22px; top: 20px; max-width: 46%; background: rgba(255, 255, 255, 0.86); backdrop-filter: blur(4px); border-radius: 14px; padding: 14px 16px; }
+.b-title h3 { margin: 0 0 4px; font-size: 22px; }
+.b-title p { margin: 0; font-size: 13.5px; color: var(--sub); line-height: 1.45; }
+.b-kw { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.b-kw span { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--chip); }
+.b-sec { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+.b-sec h4 { margin: 0 0 10px; font-size: 14px; }
+.b-pal { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.b-col { display: grid; gap: 3px; align-content: start; font-size: 12.5px; }
+.b-col i { height: 74px; border-radius: 12px; border: 1px solid rgba(0, 0, 0, 0.06); }
+.b-col span { color: var(--sub); line-height: 1.35; }
+.b-mats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.b-mat { display: grid; gap: 3px; font-size: 12.5px; align-content: start; }
+.b-mat small { color: var(--sub); }
+.mt { height: 86px; border-radius: 12px; background-size: cover; border: 1px solid rgba(0, 0, 0, 0.06); }
+.mt-fabric { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.08) 0 2px, transparent 2px 5px), repeating-linear-gradient(-45deg, rgba(0,0,0,.08) 0 2px, transparent 2px 5px); }
+.mt-metal { background-image: linear-gradient(115deg, rgba(255,255,255,.45), rgba(255,255,255,0) 40%, rgba(0,0,0,.18) 70%, rgba(255,255,255,.25)); }
+.mt-paint { background-image: linear-gradient(180deg, rgba(255,255,255,.18), rgba(0,0,0,.06)); }
+.b-look { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.b-look figure { margin: 0; display: grid; gap: 4px; justify-items: center; background: var(--chip); border-radius: 12px; padding: 8px; }
+.b-look img, .b-look .ph { width: 100%; aspect-ratio: 1; object-fit: contain; }
+.b-look figcaption { font-size: 12px; font-weight: 600; }
+.b-rooms td { cursor: default; }
+.dotc { display: inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -3px; margin-right: 6px; border: 1px solid rgba(0, 0, 0, 0.12); background-size: cover; }
+.dotc.sq { border-radius: 4px; }
+.b-foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+@media (max-width: 1100px) {
+  .mood-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .mood-list { grid-auto-flow: column; grid-auto-columns: 220px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .b-pal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .b-mats, .b-look { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .steps button { padding: 6px 8px; }
+}
